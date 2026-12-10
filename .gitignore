@@ -2,3 +2,10 @@ custom_components/techem/__pycache__/techem_api.cpython-314.pyc
 custom_components/techem/test_api.py
 node_modules/
 *.zip
+
+__pycache__/
+.direnv/
+flake.nix
+flake.lock
+.envrc
+result
