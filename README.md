@@ -172,6 +172,11 @@ This project is provided as-is without any warranty. Use at your own risk.
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
+Enter the development shell with `nix develop`. Run the wizard test from the repository root with:
+
+```sh
+nix develop -c uv run --no-managed-python --python python3.14 --no-project --with homeassistant==2026.12.1 python -m unittest discover -s tests
+```
 
 ## Support
 
