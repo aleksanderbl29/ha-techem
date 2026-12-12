@@ -72,6 +72,27 @@ LEGACY_KEYS: Mapping[str, Mapping[str, str]] = {
 LEGACY_UNPREFIXED_QUANTITY = "hca"
 
 
+def home_device(home: str) -> DeviceInfo:
+    """Return the device of the tenancy, which holds its totals."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, home)},
+        name="Techem",
+        manufacturer="Techem",
+        entry_type=DeviceEntryType.SERVICE,
+    )
+
+
+def room_device(home: str, room: str) -> DeviceInfo:
+    """Return the device of a room, suggesting the area of the same name."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{home}_room_{slugify(room)}")},
+        name=room,
+        manufacturer="Techem",
+        suggested_area=room,
+        via_device=(DOMAIN, home),
+    )
+
+
 @dataclass(frozen=True, kw_only=True)
 class TechemSensorDescription(SensorEntityDescription):
     """Describes a sensor derived from one reading of a quantity."""
@@ -81,6 +102,8 @@ class TechemSensorDescription(SensorEntityDescription):
     comparison: str | None = None
     per_day: bool = False
     attributes: Mapping[str, Any] = field(default_factory=dict)
+    # The device of the sensor, given the identifier of the tenancy device.
+    device_fn: Callable[[str], DeviceInfo] = home_device
 
 
 def _month_total(data: QuantityData) -> Reading | None:
@@ -147,19 +170,21 @@ SENSORS: tuple[TechemSensorDescription, ...] = (
 def _room_sensor(room: str) -> TechemSensorDescription:
     return _total(
         f"room_{slugify(room)}",
-        f"{room} last 30 days",
+        "last 30 days",
         lambda d: d.month and d.month.rooms.get(room),
         icon="mdi:home-thermometer",
+        device_fn=lambda home: room_device(home, room),
     )
 
 
 def _meter_sensor(meter: Meter) -> TechemSensorDescription:
     return _total(
         f"meter_{meter.number}",
-        f"{meter.room} meter {meter.number} last 30 days" if meter.room else f"meter {meter.number} last 30 days",
+        f"meter {meter.number} last 30 days",
         lambda d: d.month_by_meter and d.month_by_meter.meters.get(meter.id),
         icon="mdi:gauge",
         attributes={"meter_number": meter.number, "room": meter.room},
+        device_fn=lambda home: room_device(home, meter.room) if meter.room else home_device(home),
     )
 
 
@@ -214,12 +239,7 @@ class TechemSensor(CoordinatorEntity[TechemCoordinator], SensorEntity):
         prefix = entry_data.get(CONF_OBJECT_ID) or str(entry_data[CONF_TENANCY_ID])
         self._attr_unique_id = f"techem_{prefix}_{unique_id_suffix(quantity, description.key)}"
         self._attr_name = f"{QUANTITY_NAMES.get(quantity, quantity)} {description.name}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, prefix)},
-            name="Techem",
-            manufacturer="Techem",
-            entry_type=DeviceEntryType.SERVICE,
-        )
+        self._attr_device_info = description.device_fn(prefix)
 
     @property
     def _reading(self) -> Reading | None:
