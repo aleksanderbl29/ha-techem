@@ -11,7 +11,7 @@ This integration provides access to your Techem consumption data, with updates a
 
 - ✅ **Easy Setup**: Sign in through the Home Assistant UI. Your home is found automatically, no YAML or browser developer tools required
 - ✅ **Every Meter Type**: Sensors for each consumption type your home has, such as heat cost allocators, heat energy and water
-- ✅ **Rooms and Meters**: Consumption per room and per meter
+- ✅ **Rooms and Meters**: Consumption per room and per meter, and indoor temperature and humidity where the meters measure them
 - ✅ **Energy Dashboard**: Daily history imported as statistics, back to the first day Techem has data for
 - ✅ **Multi-Country**: Supports Denmark (.dk) and Norway (.no)
 - ✅ **Automatic Updates**: Data refreshes every hour
@@ -39,6 +39,7 @@ Rooms and meters that Techem starts reporting are added on the next hourly updat
 
 - **_Room_ Heat last 30 days**: One sensor per room
 - **_Room_ Heat meter _number_ last 30 days**: One sensor per meter in the room
+- **_Room_ Temperature yesterday** and **_Room_ Humidity yesterday**: The room's average indoor temperature and relative humidity yesterday, for rooms whose meters measure them
 
 Values use the unit Techem reports. Heat cost allocators report units (`enh`), not kWh. Comparisons show `unknown` when Techem has no data for the comparison period.
 
