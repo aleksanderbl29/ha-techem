@@ -1,7 +1,9 @@
 {
   "domain": "techem",
   "name": "Techem Energy Monitor",
-  "codeowners": ["@simon-bd"],
+  "codeowners": [
+    "@simon-bd"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/simon-bd/ha-techem",
   "integration_type": "service",
