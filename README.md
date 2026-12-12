@@ -34,6 +34,8 @@ For each consumption type your home has (shown here for heat cost allocators, na
 ### Rooms and Meters
 Each room is its own device, holding the room's sensor and the sensors of its meters, so you can assign it to a Home Assistant area. New room devices are placed in the area named like their Techem room, which is created if it doesn't exist.
 
+Rooms and meters that Techem starts reporting are added on the next hourly update. When a room is gone, its device can be deleted from its device page, and devices left without sensors are removed when Home Assistant starts.
+
 - **_Room_ Heat last 30 days**: One sensor per room
 - **_Room_ Heat meter _number_ last 30 days**: One sensor per meter in the room
 
