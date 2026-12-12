@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -12,14 +12,14 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import PERCENTAGE, UnitOfEnergy, UnitOfVolume
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import slugify
 
-from .const import CONF_OBJECT_ID, CONF_TENANCY_ID, DOMAIN
-from .coordinator import QuantityData, TechemConfigEntry, TechemCoordinator
+from .const import DOMAIN
+from .coordinator import QuantityData, TechemConfigEntry, TechemCoordinator, TechemData
 from .models import (
     COMPARISON_PREVIOUS_PERIOD,
     COMPARISON_PREVIOUS_YEAR,
@@ -202,17 +202,9 @@ def unique_id_suffix(quantity: str, key: str) -> str:
     return f"{quantity}_{key}"
 
 
-async def async_setup_entry(
-    hass: HomeAssistant,
-    entry: TechemConfigEntry,
-    async_add_entities: AddConfigEntryEntitiesCallback,
-) -> None:
-    """Set up Techem sensors for every quantity, room and meter with data."""
-    coordinator = entry.runtime_data
-    data = coordinator.data
-    async_add_entities(
-        TechemSensor(coordinator, quantity, description)
-        for quantity, readings in data.quantities.items()
+def sensor_descriptions(data: TechemData) -> Iterator[tuple[str, TechemSensorDescription]]:
+    """Yield the quantity and description of every sensor the data has readings for."""
+    for quantity, readings in data.quantities.items():
         for description in (
             *SENSORS,
             *(_room_sensor(room) for room in readings.month.rooms if readings.month),
@@ -221,8 +213,32 @@ async def async_setup_entry(
                 for meter_id in (readings.month_by_meter.meters if readings.month_by_meter else ())
                 if meter_id in data.meters
             ),
-        )
-    )
+        ):
+            yield quantity, description
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: TechemConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up sensors, adding those of new quantities, rooms and meters on updates."""
+    coordinator = entry.runtime_data
+    known: set[tuple[str, str]] = set()
+
+    @callback
+    def add_new_sensors() -> None:
+        new = [
+            (quantity, description)
+            for quantity, description in sensor_descriptions(coordinator.data)
+            if (quantity, description.key) not in known
+        ]
+        known.update((quantity, description.key) for quantity, description in new)
+        if new:
+            async_add_entities(TechemSensor(coordinator, *sensor) for sensor in new)
+
+    add_new_sensors()
+    entry.async_on_unload(coordinator.async_add_listener(add_new_sensors))
 
 
 class TechemSensor(CoordinatorEntity[TechemCoordinator], SensorEntity):
@@ -240,11 +256,11 @@ class TechemSensor(CoordinatorEntity[TechemCoordinator], SensorEntity):
         super().__init__(coordinator)
         self.entity_description = description
         self._quantity = quantity
-        entry_data = coordinator.config_entry.data
-        prefix = entry_data.get(CONF_OBJECT_ID) or str(entry_data[CONF_TENANCY_ID])
-        self._attr_unique_id = f"techem_{prefix}_{unique_id_suffix(quantity, description.key)}"
+        self._attr_unique_id = (
+            f"techem_{coordinator.home_id}_{unique_id_suffix(quantity, description.key)}"
+        )
         self._attr_name = f"{QUANTITY_NAMES.get(quantity, quantity)} {description.name}"
-        self._attr_device_info = description.device_fn(prefix)
+        self._attr_device_info = description.device_fn(coordinator.home_id)
 
     @property
     def _reading(self) -> Reading | None:

@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 from .api import TechemApi, TechemAuth, TechemAuthError, TechemClient, TechemError
 from .const import (
     CONF_COUNTRY,
+    CONF_OBJECT_ID,
     CONF_REFRESH_TOKEN,
     CONF_TENANCY_ID,
     DOMAIN,
@@ -136,6 +137,12 @@ class TechemCoordinator(DataUpdateCoordinator[TechemData]):
                 on_refresh_token=self._save_refresh_token,
             ),
         )
+
+    @property
+    def home_id(self) -> str:
+        """Identify the tenancy in unique IDs; migrated entries keep their object ID."""
+        data = self.config_entry.data
+        return data.get(CONF_OBJECT_ID) or str(data[CONF_TENANCY_ID])
 
     @callback
     def _save_refresh_token(self, refresh_token: str) -> None:
