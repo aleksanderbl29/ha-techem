@@ -1,5 +1,7 @@
 # Techem Energy Monitor for Home Assistant
 
+[![Latest HACS release](https://img.shields.io/github/v/release/aleksanderbl29/ha-techem?label=HACS%20release)](https://github.com/aleksanderbl29/ha-techem/releases/latest)
+
 A Home Assistant integration for monitoring Techem heat cost allocator readings.
 
 This integration provides access to your Techem consumption data, with updates approximately every hour (depending on Techem meter reporting).
