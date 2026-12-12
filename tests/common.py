@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from typing import Any
 
 from homeassistant.const import CONF_EMAIL
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.techem.const import (
@@ -19,7 +21,9 @@ from custom_components.techem.const import (
     DOMAIN,
 )
 
-TENANCY = {"tenancy_id": 1, "address": "Home 1", "data_from": "2020-01-01", "data_to": "2030-01-01"}
+
+def tenancy(data_from: str = "2020-01-01", data_to: str = "2030-01-01") -> dict[str, Any]:
+    return {"tenancy_id": 1, "address": "Home 1", "data_from": data_from, "data_to": data_to}
 
 
 def meter(meter_id: int, room: str | None, *quantities: str) -> dict[str, Any]:
@@ -41,7 +45,8 @@ class FakeTechem:
     """Answers resident API requests from a list of meters.
 
     Room and tenancy totals add up the meters. Ungrouped reports return 70.0,
-    and every comparison is double the value, a change of -50 %.
+    and every comparison is double the value, a change of -50 %. Daily reports
+    return 1.0 a day, and days from `partial_from` on are incomplete.
     """
 
     meters: list[dict[str, Any]] = field(
@@ -50,11 +55,15 @@ class FakeTechem:
             meter(11, "Bath", "hca", "indoor-temperature"),
         ]
     )
+    tenancy: dict[str, Any] = field(default_factory=tenancy)
+    units: dict[str, str] = field(default_factory=dict)
+    partial_from: date | None = None
+    queries: list[dict[str, str]] = field(default_factory=list)
 
     async def request(self, method, path, *, token=None, params=None, json=None):
         assert token == "access"
         if path == "tenancies":
-            return {"results": [TENANCY], "next": None}
+            return {"results": [self.tenancy], "next": None}
         if path == "meters":
             return {"results": self.meters, "next": None}
         assert path == "consumption"
@@ -63,6 +72,16 @@ class FakeTechem:
     def consumption(self, params) -> dict[str, Any]:
         query = dict(params)
         quantity = query["quantity"]
+        self.queries.append(query)
+        series = [
+            {
+                "quantity": quantity,
+                "measurement_unit": self.units.get(quantity, "hca-unit"),
+                "expressed_as": None,
+            }
+        ]
+        if query.get("resolution") == "day":
+            return self.daily(query, series)
         comparisons = [value for key, value in params if key == "comparison"]
         meters = [m for m in self.meters if quantity in m["quantities"]]
 
@@ -90,12 +109,22 @@ class FakeTechem:
         else:
             rows, total = [row(70.0)], None
         return {
-            "series": [
-                {"quantity": quantity, "measurement_unit": "hca-unit", "expressed_as": None}
-            ],
+            "series": series,
             "comparisons": [{"comparison": name} for name in comparisons],
             "rows": rows,
             "total": total,
+        }
+
+    def daily(self, query: dict[str, str], series: list[dict[str, Any]]) -> dict[str, Any]:
+        start, end = date.fromisoformat(query["from_date"]), date.fromisoformat(query["to_date"])
+        days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        return {
+            "timestamps": [dt_util.start_of_local_day(day).isoformat() for day in days],
+            "partial": [bool(self.partial_from and day >= self.partial_from) for day in days],
+            "series": series,
+            "comparisons": [],
+            "rows": [{"summary": [float(len(days))], "values": [[1.0] * len(days)]}],
+            "total": None,
         }
 
 

@@ -7,11 +7,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.components.sensor import (
+    SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, UnitOfEnergy, UnitOfVolume
+from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -27,28 +28,7 @@ from .models import (
     Meter,
     Reading,
 )
-
-QUANTITY_NAMES = {
-    "hca": "Heat",
-    "heat-energy": "Heat energy",
-    "heat-volume": "Heat volume",
-    "gas-volume": "Gas",
-    "hot-water-volume": "Hot water",
-    "cold-water-volume": "Cold water",
-    "total-water-volume": "Water",
-    "electricity-energy": "Electricity",
-    "cooling-energy": "Cooling energy",
-    "cooling-volume": "Cooling volume",
-}
-
-# Techem measurement units; unknown units are shown as Techem names them.
-UNITS = {
-    "hca-unit": "enh",  # Heat cost allocator units, the unit used before 2.0
-    "kwh": UnitOfEnergy.KILO_WATT_HOUR,
-    "mwh": UnitOfEnergy.MEGA_WATT_HOUR,
-    "m3": UnitOfVolume.CUBIC_METERS,
-    "liter": UnitOfVolume.LITERS,
-}
+from .quantities import device_class, quantity_name, unit
 
 # Unique ID suffixes of the sensors created before 2.0, by quantity and key.
 LEGACY_KEYS: Mapping[str, Mapping[str, str]] = {
@@ -267,7 +247,7 @@ class TechemSensor(CoordinatorEntity[TechemCoordinator], SensorEntity):
         self._attr_unique_id = (
             f"techem_{coordinator.home_id}_{unique_id_suffix(quantity, description.key)}"
         )
-        self._attr_name = f"{QUANTITY_NAMES.get(quantity, quantity)} {description.name}"
+        self._attr_name = f"{quantity_name(quantity)} {description.name}"
         self._attr_device_info = description.device_fn(coordinator.home_id)
 
     @property
@@ -293,7 +273,15 @@ class TechemSensor(CoordinatorEntity[TechemCoordinator], SensorEntity):
         if self.entity_description.native_unit_of_measurement:
             return self.entity_description.native_unit_of_measurement
         reading = self._reading
-        return reading and UNITS.get(reading.unit, reading.unit)
+        return reading and unit(reading.unit)
+
+    @property
+    def device_class(self) -> SensorDeviceClass | None:
+        """Classify totals that only grow, the kind the Energy dashboard accepts."""
+        reading = self._reading
+        if reading is None or self.state_class is not SensorStateClass.TOTAL_INCREASING:
+            return None
+        return device_class(self._quantity, unit(reading.unit))
 
     @property
     def extra_state_attributes(self) -> Mapping[str, Any] | None:
