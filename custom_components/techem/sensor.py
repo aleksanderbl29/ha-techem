@@ -78,13 +78,27 @@ def room_device(home: str, room: str) -> DeviceInfo:
 class TechemSensorDescription(SensorEntityDescription):
     """Describes a sensor derived from one reading of a quantity."""
 
-    reading_fn: Callable[[QuantityData], Reading | None]
+    reading_fn: Callable[[TechemData, str], Reading | None]
     # Report the change against this comparison in percent instead of the value.
     comparison: str | None = None
     per_day: bool = False
+    # Give the sensor the device class of its quantity and unit.
+    classified: bool = False
     attributes: Mapping[str, Any] = field(default_factory=dict)
     # The device of the sensor, given the identifier of the tenancy device.
     device_fn: Callable[[str], DeviceInfo] = home_device
+
+
+def _of_quantity(
+    reading_fn: Callable[[QuantityData], Reading | None],
+) -> Callable[[TechemData, str], Reading | None]:
+    """Read from the consumption readings of the sensor's quantity."""
+
+    def reading(data: TechemData, quantity: str) -> Reading | None:
+        readings = data.quantities.get(quantity)
+        return readings and reading_fn(readings)
+
+    return reading
 
 
 def _month_total(data: QuantityData) -> Reading | None:
@@ -95,7 +109,7 @@ def _total(key: str, name: str, reading_fn, **kwargs) -> TechemSensorDescription
     return TechemSensorDescription(
         key=key,
         name=name,
-        reading_fn=reading_fn,
+        reading_fn=_of_quantity(reading_fn),
         state_class=kwargs.pop("state_class", SensorStateClass.MEASUREMENT),
         suggested_display_precision=1,
         **kwargs,
@@ -106,7 +120,7 @@ def _change(key: str, name: str, reading_fn, comparison: str) -> TechemSensorDes
     return TechemSensorDescription(
         key=key,
         name=name,
-        reading_fn=reading_fn,
+        reading_fn=_of_quantity(reading_fn),
         comparison=comparison,
         native_unit_of_measurement=PERCENTAGE,
         suggested_display_precision=0,
@@ -116,7 +130,11 @@ def _change(key: str, name: str, reading_fn, comparison: str) -> TechemSensorDes
 
 SENSORS: tuple[TechemSensorDescription, ...] = (
     _total(
-        "year_total", "this year", lambda d: d.year, state_class=SensorStateClass.TOTAL_INCREASING
+        "year_total",
+        "this year",
+        lambda d: d.year,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        classified=True,
     ),
     _change("year_change", "compared to last year", lambda d: d.year, COMPARISON_PREVIOUS_YEAR),
     _total("week_total", "last 7 days", lambda d: d.week),
@@ -173,6 +191,22 @@ def _meter_sensor(meter: Meter) -> TechemSensorDescription:
     )
 
 
+def _climate_sensor(room: str) -> TechemSensorDescription:
+    def reading(data: TechemData, quantity: str) -> Reading | None:
+        report = data.climate.get(quantity)
+        return report and report.rooms.get(room)
+
+    return TechemSensorDescription(
+        key=f"room_{slugify(room)}",
+        name="yesterday",
+        reading_fn=reading,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        classified=True,
+        device_fn=lambda home: room_device(home, room),
+    )
+
+
 def unique_id_suffix(quantity: str, key: str) -> str:
     """Return the unique ID suffix, keeping those of sensors created before 2.0."""
     if legacy := LEGACY_KEYS.get(quantity, {}).get(key):
@@ -195,6 +229,9 @@ def sensor_descriptions(data: TechemData) -> Iterator[tuple[str, TechemSensorDes
             ),
         ):
             yield quantity, description
+    for quantity, report in data.climate.items():
+        for room in report.rooms:
+            yield quantity, _climate_sensor(room)
 
 
 def current_devices(coordinator: TechemCoordinator) -> list[DeviceInfo]:
@@ -252,8 +289,7 @@ class TechemSensor(CoordinatorEntity[TechemCoordinator], SensorEntity):
 
     @property
     def _reading(self) -> Reading | None:
-        readings = self.coordinator.data.quantities.get(self._quantity)
-        return readings and self.entity_description.reading_fn(readings)
+        return self.entity_description.reading_fn(self.coordinator.data, self._quantity)
 
     @property
     def native_value(self) -> float | None:
@@ -277,9 +313,8 @@ class TechemSensor(CoordinatorEntity[TechemCoordinator], SensorEntity):
 
     @property
     def device_class(self) -> SensorDeviceClass | None:
-        """Classify totals that only grow, the kind the Energy dashboard accepts."""
         reading = self._reading
-        if reading is None or self.state_class is not SensorStateClass.TOTAL_INCREASING:
+        if reading is None or not self.entity_description.classified:
             return None
         return device_class(self._quantity, unit(reading.unit))
 

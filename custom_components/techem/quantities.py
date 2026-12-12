@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.components.sensor import SensorDeviceClass
-from homeassistant.const import UnitOfEnergy, UnitOfVolume
+from homeassistant.const import PERCENTAGE, UnitOfEnergy, UnitOfTemperature, UnitOfVolume
 from homeassistant.util.unit_conversion import EnergyConverter, VolumeConverter
 
 # Quantities that measure consumption, by display name.
@@ -20,6 +20,12 @@ CONSUMPTION_QUANTITIES = {
     "cooling-volume": "Cooling volume",
 }
 
+# Indoor climate quantities, by display name.
+CLIMATE_QUANTITIES = {
+    "indoor-temperature": "Temperature",
+    "indoor-relative-humidity": "Humidity",
+}
+
 # Techem measurement units; unknown units are shown as Techem names them.
 UNITS = {
     "hca-unit": "enh",  # Heat cost allocator units, the unit used before 2.0
@@ -27,6 +33,11 @@ UNITS = {
     "mwh": UnitOfEnergy.MEGA_WATT_HOUR,
     "m3": UnitOfVolume.CUBIC_METERS,
     "liter": UnitOfVolume.LITERS,
+    # Not yet seen from Techem; guessed from its naming of other units.
+    "celsius": UnitOfTemperature.CELSIUS,
+    "degree-celsius": UnitOfTemperature.CELSIUS,
+    "percent": PERCENTAGE,
+    "relative-humidity": PERCENTAGE,
 }
 
 _ENERGY_UNITS = {UnitOfEnergy.KILO_WATT_HOUR, UnitOfEnergy.MEGA_WATT_HOUR}
@@ -35,7 +46,7 @@ _WATER_QUANTITIES = {"hot-water-volume", "cold-water-volume", "total-water-volum
 
 
 def quantity_name(quantity: str) -> str:
-    return CONSUMPTION_QUANTITIES.get(quantity, quantity)
+    return CONSUMPTION_QUANTITIES.get(quantity) or CLIMATE_QUANTITIES.get(quantity, quantity)
 
 
 def unit(techem_unit: str) -> str:
@@ -53,7 +64,11 @@ def unit_class(ha_unit: str) -> str | None:
 
 
 def device_class(quantity: str, ha_unit: str) -> SensorDeviceClass | None:
-    """Return the device class that lets the Energy dashboard offer a total."""
+    """Return the device class of a quantity in a Home Assistant unit, if it has one."""
+    if quantity == "indoor-temperature":
+        return SensorDeviceClass.TEMPERATURE if ha_unit == UnitOfTemperature.CELSIUS else None
+    if quantity == "indoor-relative-humidity":
+        return SensorDeviceClass.HUMIDITY if ha_unit == PERCENTAGE else None
     if ha_unit in _ENERGY_UNITS:
         return SensorDeviceClass.ENERGY
     if ha_unit in _VOLUME_UNITS:

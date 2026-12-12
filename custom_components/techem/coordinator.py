@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 import logging
 
@@ -36,7 +36,7 @@ from .models import (
     Reading,
     Tenancy,
 )
-from .quantities import CONSUMPTION_QUANTITIES
+from .quantities import CLIMATE_QUANTITIES, CONSUMPTION_QUANTITIES
 from .statistics import async_import_daily_statistics
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,6 +48,7 @@ type TechemConfigEntry = ConfigEntry[TechemCoordinator]
 class ReportPeriods:
     """The periods reported on, each clipped to the days Techem has data for."""
 
+    day: Period | None
     year: Period | None
     week: Period | None
     month: Period | None
@@ -62,6 +63,7 @@ class ReportPeriods:
             return Period(start, end) if start <= end else None
 
         return cls(
+            day=since(end),
             year=since(date(end.year, 1, 1)),
             week=since(end - timedelta(days=6)),
             month=since(end - timedelta(days=29)),
@@ -86,6 +88,8 @@ class TechemData:
     tenancy: Tenancy
     meters: Mapping[int, Meter]
     quantities: Mapping[str, QuantityData]
+    # Yesterday's room averages of indoor climate quantities.
+    climate: Mapping[str, ConsumptionReport] = field(default_factory=dict)
 
 
 class TechemCoordinator(DataUpdateCoordinator[TechemData]):
@@ -181,17 +185,40 @@ class TechemCoordinator(DataUpdateCoordinator[TechemData]):
         if tenancy is None:
             raise ConfigEntryAuthFailed("The Techem home is no longer available to this account")
         periods = ReportPeriods.ending_before(dt_util.now().date(), tenancy)
-        quantities = sorted(
-            {q for meter in meters for q in meter.quantities} & CONSUMPTION_QUANTITIES.keys()
-        )
-        readings = await asyncio.gather(
-            *(self._fetch_quantity(tenancy_id, q, periods) for q in quantities)
+        measured = {q for meter in meters for q in meter.quantities}
+        quantities = sorted(measured & CONSUMPTION_QUANTITIES.keys())
+        climate_quantities = sorted(measured & CLIMATE_QUANTITIES.keys())
+        readings, climate = await asyncio.gather(
+            asyncio.gather(*(self._fetch_quantity(tenancy_id, q, periods) for q in quantities)),
+            asyncio.gather(
+                *(self._fetch_climate(tenancy_id, q, periods) for q in climate_quantities)
+            ),
         )
         return TechemData(
             tenancy=tenancy,
             meters={meter.id: meter for meter in meters},
             quantities=dict(zip(quantities, readings, strict=True)),
+            climate={
+                q: report
+                for q, report in zip(climate_quantities, climate, strict=True)
+                if report is not None
+            },
         )
+
+    async def _fetch_climate(
+        self, tenancy_id: int, quantity: str, periods: ReportPeriods
+    ) -> ConsumptionReport | None:
+        """Fetch yesterday's room averages, skipping quantities Techem won't report."""
+        if periods.day is None:
+            return None
+        query = ConsumptionQuery(tenancy_id, quantity, periods.day.start, periods.day.end, "room")
+        try:
+            return await self.api.consumption(query)
+        except TechemAuthError:
+            raise
+        except TechemError as err:
+            _LOGGER.debug("Techem did not report %s: %s", quantity, err)
+            return None
 
     async def _fetch_quantity(
         self, tenancy_id: int, quantity: str, periods: ReportPeriods
