@@ -1,4 +1,5 @@
 """Coordinator fetching a Techem tenancy's consumption reports."""
+
 from __future__ import annotations
 
 import asyncio
@@ -169,9 +170,7 @@ class TechemCoordinator(DataUpdateCoordinator[TechemData]):
 
     async def _fetch(self) -> TechemData:
         tenancy_id = self.config_entry.data[CONF_TENANCY_ID]
-        tenancies, meters = await asyncio.gather(
-            self.api.tenancies(), self.api.meters(tenancy_id)
-        )
+        tenancies, meters = await asyncio.gather(self.api.tenancies(), self.api.meters(tenancy_id))
         tenancy = next((t for t in tenancies if t.id == tenancy_id), None)
         if tenancy is None:
             raise ConfigEntryAuthFailed("The Techem home is no longer available to this account")
@@ -185,7 +184,7 @@ class TechemCoordinator(DataUpdateCoordinator[TechemData]):
         return TechemData(
             tenancy=tenancy,
             meters={meter.id: meter for meter in meters},
-            quantities=dict(zip(quantities, readings)),
+            quantities=dict(zip(quantities, readings, strict=True)),
         )
 
     async def _fetch_quantity(

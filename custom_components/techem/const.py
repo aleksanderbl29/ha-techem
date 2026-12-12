@@ -1,4 +1,5 @@
 """Constants for Techem integration."""
+
 from datetime import timedelta
 
 DOMAIN = "techem"

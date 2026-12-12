@@ -1,4 +1,5 @@
 """Typed views of the Techem resident API responses."""
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -125,7 +126,7 @@ class ConsumptionReport:
                 unit=unit,
                 comparisons={
                     name: Comparison(cmp["summary"][index], cmp["change_ratio"][index])
-                    for name, cmp in zip(names, row.get("comparisons") or ())
+                    for name, cmp in zip(names, row.get("comparisons") or (), strict=False)
                 },
             )
 
@@ -136,7 +137,9 @@ class ConsumptionReport:
         return cls(
             total=reading(total) if total else None,
             rooms={row["room_name"]: reading(row) for row in rows if row.get("room_name")},
-            meters={row["meter_id"]: reading(row) for row in rows if row.get("meter_id") is not None},
+            meters={
+                row["meter_id"]: reading(row) for row in rows if row.get("meter_id") is not None
+            },
         )
 
 
