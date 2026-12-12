@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Techem Energy Monitor",
+        "description": "Sign in with the email and password you use for the Techem resident app.",
+        "data": {
+          "country": "Country",
+          "email": "Email",
+          "password": "Password",
+          "store_password": "Remember password"
+        },
+        "data_description": {
+          "store_password": "Lets Home Assistant sign in again by itself if its session ends. When off, only a renewable session token is kept, and you are asked for the password again if Techem ends the session, for example after 30 days without contact."
+        }
+      },
+      "tenancy": {
+        "title": "Choose your home",
+        "data": {
+          "tenancy_id": "Home"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Techem again",
+        "description": "Enter the Techem password for {email}.",
+        "data": {
+          "password": "Password",
+          "store_password": "Remember password"
+        },
+        "data_description": {
+          "store_password": "Lets Home Assistant sign in again by itself if its session ends."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid email or password.",
+      "cannot_connect": "Could not connect to Techem. Try again later.",
+      "no_tenancies": "This account has no homes with Techem data."
+    },
+    "abort": {
+      "already_configured": "This Techem home is already configured.",
+      "reauth_successful": "Signed in to Techem again.",
+      "wrong_account": "Sign in with the account that has access to this Techem home."
+    }
+  }
+}
