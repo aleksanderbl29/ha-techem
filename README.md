@@ -161,6 +161,14 @@ pip install -r requirements_test.txt
 pytest
 ```
 
+With Nix, `nix develop` (or `direnv allow`, which loads the flake through
+`.envrc`) opens a shell with Python 3.14 and uv. Inside it:
+
+```sh
+uv venv && uv pip install -r requirements_test.txt
+uv run pytest
+```
+
 ## Credits
 
 Original Python script by [@andreas-bertelsen](https://github.com/andreas-bertelsen/ha-techem)
