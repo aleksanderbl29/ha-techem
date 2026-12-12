@@ -32,41 +32,15 @@ from .models import (
     ConsumptionQuery,
     ConsumptionReport,
     Meter,
+    Period,
     Reading,
     Tenancy,
 )
+from .quantities import CONSUMPTION_QUANTITIES
 
 _LOGGER = logging.getLogger(__name__)
 
 type TechemConfigEntry = ConfigEntry[TechemCoordinator]
-
-# Quantities that measure consumption; sensors such as temperatures are skipped.
-CONSUMPTION_QUANTITIES = frozenset(
-    {
-        "hca",
-        "heat-energy",
-        "heat-volume",
-        "gas-volume",
-        "hot-water-volume",
-        "cold-water-volume",
-        "total-water-volume",
-        "electricity-energy",
-        "cooling-energy",
-        "cooling-volume",
-    }
-)
-
-
-@dataclass(frozen=True)
-class Period:
-    """An inclusive range of whole days."""
-
-    start: date
-    end: date
-
-    @property
-    def days(self) -> int:
-        return (self.end - self.start).days + 1
 
 
 @dataclass(frozen=True)
@@ -183,7 +157,7 @@ class TechemCoordinator(DataUpdateCoordinator[TechemData]):
             raise ConfigEntryAuthFailed("The Techem home is no longer available to this account")
         periods = ReportPeriods.ending_before(dt_util.now().date(), tenancy)
         quantities = sorted(
-            {q for meter in meters for q in meter.quantities} & CONSUMPTION_QUANTITIES
+            {q for meter in meters for q in meter.quantities} & CONSUMPTION_QUANTITIES.keys()
         )
         readings = await asyncio.gather(
             *(self._fetch_quantity(tenancy_id, q, periods) for q in quantities)

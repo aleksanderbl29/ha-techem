@@ -51,6 +51,18 @@ class Meter:
 
 
 @dataclass(frozen=True)
+class Period:
+    """An inclusive range of whole days."""
+
+    start: date
+    end: date
+
+    @property
+    def days(self) -> int:
+        return (self.end - self.start).days + 1
+
+
+@dataclass(frozen=True)
 class Comparison:
     """The value of a comparison period and the relative change against it."""
 
