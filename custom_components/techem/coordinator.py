@@ -37,6 +37,7 @@ from .models import (
     Tenancy,
 )
 from .quantities import CONSUMPTION_QUANTITIES
+from .statistics import async_import_daily_statistics
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -100,6 +101,7 @@ class TechemCoordinator(DataUpdateCoordinator[TechemData]):
             name=DOMAIN,
             update_interval=UPDATE_INTERVAL,
         )
+        self._statistics_task: asyncio.Task[None] | None = None
         client = TechemClient(async_get_clientsession(hass), entry.data[CONF_COUNTRY])
         password = entry.data.get(CONF_PASSWORD)
         self.api = TechemApi(
@@ -133,7 +135,30 @@ class TechemCoordinator(DataUpdateCoordinator[TechemData]):
             await _translate_errors(self._adopt_only_tenancy())
 
     async def _async_update_data(self) -> TechemData:
-        return await _translate_errors(self._fetch())
+        data = await _translate_errors(self._fetch())
+        self._schedule_statistics_import(data)
+        return data
+
+    @callback
+    def _schedule_statistics_import(self, data: TechemData) -> None:
+        """Import new daily readings in the background, one import at a time."""
+        if "recorder" not in self.hass.config.components or (
+            self._statistics_task and not self._statistics_task.done()
+        ):
+            return
+        self._statistics_task = self.config_entry.async_create_background_task(
+            self.hass, self._import_statistics(data), "techem_statistics_import"
+        )
+
+    async def _import_statistics(self, data: TechemData) -> None:
+        yesterday = dt_util.now().date() - timedelta(days=1)
+        for quantity in data.quantities:
+            try:
+                await async_import_daily_statistics(
+                    self.hass, self.api, data.tenancy, self.home_id, quantity, yesterday
+                )
+            except TechemError as err:
+                _LOGGER.warning("Could not import the Techem %s history: %s", quantity, err)
 
     async def _adopt_only_tenancy(self) -> None:
         """Resolve the tenancy of an entry migrated from the GraphQL API."""

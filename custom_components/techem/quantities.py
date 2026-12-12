@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import UnitOfEnergy, UnitOfVolume
+from homeassistant.util.unit_conversion import EnergyConverter, VolumeConverter
 
 # Quantities that measure consumption, by display name.
 CONSUMPTION_QUANTITIES = {
@@ -40,6 +41,15 @@ def quantity_name(quantity: str) -> str:
 def unit(techem_unit: str) -> str:
     """Return the Home Assistant unit of a Techem measurement unit."""
     return UNITS.get(techem_unit, techem_unit)
+
+
+def unit_class(ha_unit: str) -> str | None:
+    """Return the recorder unit class, which lets statistics convert units."""
+    if ha_unit in _ENERGY_UNITS:
+        return EnergyConverter.UNIT_CLASS
+    if ha_unit in _VOLUME_UNITS:
+        return VolumeConverter.UNIT_CLASS
+    return None
 
 
 def device_class(quantity: str, ha_unit: str) -> SensorDeviceClass | None:
