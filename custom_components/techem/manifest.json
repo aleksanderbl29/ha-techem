@@ -1,6 +1,9 @@
 {
   "domain": "techem",
   "name": "Techem Energy Monitor",
+  "after_dependencies": [
+    "recorder"
+  ],
   "codeowners": [
     "@aleksanderbl29"
   ],

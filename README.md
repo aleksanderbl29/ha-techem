@@ -1,6 +1,6 @@
 # Techem Energy Monitor for Home Assistant
 
-A Home Assistant integration for monitoring heat and water consumption measured by Techem.
+A Home Assistant integration for monitoring Techem heat cost allocator readings.
 
 This integration provides access to your Techem consumption data, with updates approximately every hour (depending on Techem meter reporting).
 
@@ -10,15 +10,16 @@ This integration provides access to your Techem consumption data, with updates a
 ## Features
 
 - ✅ **Easy Setup**: Sign in through the Home Assistant UI. Your home is found automatically, no YAML or browser developer tools required
-- ✅ **Every Meter Type**: Sensors for each consumption type your home has, such as heat cost allocators, heat energy and water
+- ✅ **Heat cost allocators**: Track heat readings in allocator units (enh)
 - ✅ **Rooms and Meters**: Consumption per room and per meter
+- ✅ **Daily history**: Daily history imported as statistics, back to the first day Techem has data for
 - ✅ **Multi-Country**: Supports Denmark (.dk) and Norway (.no)
 - ✅ **Automatic Updates**: Data refreshes every hour
 - ✅ **Comparison Data**: Consumption compared to previous periods, last year and the property average, as calculated by Techem
 
 ## Sensors
 
-For each consumption type your home has (shown here for heat cost allocators, named **Heat**), the integration creates:
+The integration creates the following heat cost allocator sensors:
 
 ### Totals
 - **Heat this year**: Consumption from January 1 to yesterday
@@ -40,6 +41,14 @@ Rooms and meters that Techem starts reporting are added on the next hourly updat
 - **_Room_ Heat meter _number_ last 30 days**: One sensor per meter in the room
 
 Values use the unit Techem reports. Heat cost allocators report units (`enh`), not kWh. Comparisons show `unknown` when Techem has no data for the comparison period.
+
+## Daily heat history
+
+Techem reports each day's readings a day later. Besides the sensors, the integration imports every complete day as a long-term statistic named **Techem Heat**, with the consumption placed on the day it happened. On first setup it fills in the history back to the first day Techem has data for, and after that it adds new days as they arrive.
+
+- **Heat cost allocators**: their units (`enh`) can't be used in the Energy dashboard. Show the **Techem Heat** statistic in a **Statistics graph** card with a daily period instead.
+
+The import needs the recorder, which is on by default.
 
 ## Installation
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 COMPARISON_PREVIOUS_PERIOD = "previous-period"
@@ -51,6 +51,18 @@ class Meter:
 
 
 @dataclass(frozen=True)
+class Period:
+    """An inclusive range of whole days."""
+
+    start: date
+    end: date
+
+    @property
+    def days(self) -> int:
+        return (self.end - self.start).days + 1
+
+
+@dataclass(frozen=True)
 class Comparison:
     """The value of a comparison period and the relative change against it."""
 
@@ -65,6 +77,8 @@ class Reading:
     value: float | None
     unit: str
     comparisons: Mapping[str, Comparison] = field(default_factory=dict)
+    # One value per timestamp of the report, when it has a resolution.
+    values: tuple[float | None, ...] = ()
 
     def change_percent(self, comparison: str) -> float | None:
         cmp = self.comparisons.get(comparison)
@@ -75,7 +89,10 @@ class Reading:
 
 @dataclass(frozen=True)
 class ConsumptionQuery:
-    """Parameters of a single-bucket consumption report for one quantity."""
+    """Parameters of a consumption report for one quantity.
+
+    Without a resolution the report has a single bucket for the whole period.
+    """
 
     tenancy_id: int
     quantity: str
@@ -83,6 +100,7 @@ class ConsumptionQuery:
     end: date  # inclusive
     group_by: str | None = None
     comparisons: tuple[str, ...] = ()
+    resolution: str | None = None
 
     def to_params(self) -> list[tuple[str, str]]:
         params = [
@@ -94,6 +112,8 @@ class ConsumptionQuery:
         if self.group_by:
             params += [("group_by", self.group_by), ("total", "true")]
         params += [("comparison", name) for name in self.comparisons]
+        if self.resolution:
+            params.append(("resolution", self.resolution))
         return params
 
 
@@ -104,6 +124,9 @@ class ConsumptionReport:
     total: Reading | None
     rooms: Mapping[str, Reading] = field(default_factory=dict)
     meters: Mapping[int, Reading] = field(default_factory=dict)
+    timestamps: tuple[datetime, ...] = ()
+    # Whether each bucket is still incomplete.
+    partial: tuple[bool, ...] = ()
 
     @classmethod
     def from_api(cls, data: Mapping[str, Any], quantity: str) -> ConsumptionReport:
@@ -128,6 +151,7 @@ class ConsumptionReport:
                     name: Comparison(cmp["summary"][index], cmp["change_ratio"][index])
                     for name, cmp in zip(names, row.get("comparisons") or (), strict=False)
                 },
+                values=tuple(row["values"][index]) if row.get("values") else (),
             )
 
         rows = data.get("rows") or []
@@ -140,6 +164,8 @@ class ConsumptionReport:
             meters={
                 row["meter_id"]: reading(row) for row in rows if row.get("meter_id") is not None
             },
+            timestamps=tuple(datetime.fromisoformat(ts) for ts in data.get("timestamps") or ()),
+            partial=tuple(bool(p) for p in data.get("partial") or ()),
         )
 
 

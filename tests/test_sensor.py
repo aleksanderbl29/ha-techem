@@ -11,16 +11,9 @@ class UniqueIdTest(unittest.TestCase):
         )
         self.assertEqual(unique_id_suffix("hca", "room_kitchen"), "room_kitchen")
         self.assertEqual(unique_id_suffix("hca", "meter_123"), "meter_123")
-        self.assertEqual(unique_id_suffix("heat-energy", "year_total"), "energy_yearly")
-        self.assertEqual(
-            unique_id_suffix("total-water-volume", "week_daily_average"), "water_daily_average"
-        )
 
     def test_new_sensors_are_prefixed_with_their_quantity(self):
         self.assertEqual(unique_id_suffix("hca", "year_total"), "hca_year_total")
-        self.assertEqual(
-            unique_id_suffix("hot-water-volume", "room_bath"), "hot-water-volume_room_bath"
-        )
 
 
 if __name__ == "__main__":
