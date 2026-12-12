@@ -32,8 +32,10 @@ For each consumption type your home has (shown here for heat cost allocators, na
 - **Heat last 30 days compared to previous period**, **to last year** and **to property average**
 
 ### Rooms and Meters
-- **Heat _room_ last 30 days**: One sensor per room
-- **Heat _room_ meter _number_ last 30 days**: One sensor per meter
+Each room is its own device, holding the room's sensor and the sensors of its meters, so you can assign it to a Home Assistant area. New room devices are placed in the area named like their Techem room, which is created if it doesn't exist.
+
+- **_Room_ Heat last 30 days**: One sensor per room
+- **_Room_ Heat meter _number_ last 30 days**: One sensor per meter in the room
 
 Values use the unit Techem reports. Heat cost allocators report units (`enh`), not kWh. Comparisons show `unknown` when Techem has no data for the comparison period.
 

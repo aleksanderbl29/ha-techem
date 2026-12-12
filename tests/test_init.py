@@ -3,6 +3,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -103,8 +105,35 @@ async def test_setup_creates_sensors_and_persists_the_rotated_token(hass, techem
     assert float(meter.state) == 6.0
     assert meter.attributes["unit_of_measurement"] == "enh"
     assert meter.attributes["room"] == "Bath"
-    assert meter.name == "Techem Heat Bath meter M11 last 30 days"
+    assert meter.name == "Bath Heat meter M11 last 30 days"
     assert state(hass, "techem_1_indoor-temperature_week_total") is None
+
+
+def device_of(hass, unique_id):
+    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id)
+    return dr.async_get(hass).async_get(er.async_get(hass).async_get(entity_id).device_id)
+
+
+async def test_rooms_are_devices_in_their_areas_with_their_meters(hass, techem):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="1",
+        version=2,
+        data={CONF_COUNTRY: "dk", CONF_EMAIL: "a@example.com", CONF_STORE_PASSWORD: False,
+              CONF_REFRESH_TOKEN: "first", CONF_TENANCY_ID: 1},
+    )
+    await setup(hass, entry)
+
+    home = device_of(hass, "techem_1_heat_total")
+    room = device_of(hass, "techem_1_room_kitchen")
+    bath = device_of(hass, "techem_1_room_bath")
+    areas = ar.async_get(hass)
+    assert home.name == "Techem" and home.area_id is None
+    assert room.name == "Kitchen" and room.via_device_id == home.id
+    assert areas.async_get_area(room.area_id).name == "Kitchen"
+    assert device_of(hass, "techem_1_meter_M11").id == bath.id
+    assert areas.async_get_area(bath.area_id).name == "Bath"
+    assert state(hass, "techem_1_room_kitchen").name == "Kitchen Heat last 30 days"
 
 
 async def test_graphql_entry_migrates_and_keeps_its_entities(hass, techem):
