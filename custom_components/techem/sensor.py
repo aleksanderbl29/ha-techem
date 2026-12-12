@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.components.sensor import (
+    SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
@@ -27,7 +28,7 @@ from .models import (
     Meter,
     Reading,
 )
-from .quantities import quantity_name, unit
+from .quantities import device_class, quantity_name, unit
 
 # Unique ID suffixes of the sensors created before 2.0, by quantity and key.
 LEGACY_KEYS: Mapping[str, Mapping[str, str]] = {
@@ -273,6 +274,14 @@ class TechemSensor(CoordinatorEntity[TechemCoordinator], SensorEntity):
             return self.entity_description.native_unit_of_measurement
         reading = self._reading
         return reading and unit(reading.unit)
+
+    @property
+    def device_class(self) -> SensorDeviceClass | None:
+        """Classify totals that only grow, the kind the Energy dashboard accepts."""
+        reading = self._reading
+        if reading is None or self.state_class is not SensorStateClass.TOTAL_INCREASING:
+            return None
+        return device_class(self._quantity, unit(reading.unit))
 
     @property
     def extra_state_attributes(self) -> Mapping[str, Any] | None:

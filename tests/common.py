@@ -50,6 +50,7 @@ class FakeTechem:
             meter(11, "Bath", "hca", "indoor-temperature"),
         ]
     )
+    units: dict[str, str] = field(default_factory=dict)
 
     async def request(self, method, path, *, token=None, params=None, json=None):
         assert token == "access"
@@ -63,6 +64,13 @@ class FakeTechem:
     def consumption(self, params) -> dict[str, Any]:
         query = dict(params)
         quantity = query["quantity"]
+        series = [
+            {
+                "quantity": quantity,
+                "measurement_unit": self.units.get(quantity, "hca-unit"),
+                "expressed_as": None,
+            }
+        ]
         comparisons = [value for key, value in params if key == "comparison"]
         meters = [m for m in self.meters if quantity in m["quantities"]]
 
@@ -90,9 +98,7 @@ class FakeTechem:
         else:
             rows, total = [row(70.0)], None
         return {
-            "series": [
-                {"quantity": quantity, "measurement_unit": "hca-unit", "expressed_as": None}
-            ],
+            "series": series,
             "comparisons": [{"comparison": name} for name in comparisons],
             "rows": rows,
             "total": total,

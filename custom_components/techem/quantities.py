@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import UnitOfEnergy, UnitOfVolume
 
 # Quantities that measure consumption, by display name.
@@ -27,6 +28,10 @@ UNITS = {
     "liter": UnitOfVolume.LITERS,
 }
 
+_ENERGY_UNITS = {UnitOfEnergy.KILO_WATT_HOUR, UnitOfEnergy.MEGA_WATT_HOUR}
+_VOLUME_UNITS = {UnitOfVolume.CUBIC_METERS, UnitOfVolume.LITERS}
+_WATER_QUANTITIES = {"hot-water-volume", "cold-water-volume", "total-water-volume"}
+
 
 def quantity_name(quantity: str) -> str:
     return CONSUMPTION_QUANTITIES.get(quantity, quantity)
@@ -35,3 +40,16 @@ def quantity_name(quantity: str) -> str:
 def unit(techem_unit: str) -> str:
     """Return the Home Assistant unit of a Techem measurement unit."""
     return UNITS.get(techem_unit, techem_unit)
+
+
+def device_class(quantity: str, ha_unit: str) -> SensorDeviceClass | None:
+    """Return the device class that lets the Energy dashboard offer a total."""
+    if ha_unit in _ENERGY_UNITS:
+        return SensorDeviceClass.ENERGY
+    if ha_unit in _VOLUME_UNITS:
+        if quantity in _WATER_QUANTITIES:
+            return SensorDeviceClass.WATER
+        if quantity == "gas-volume":
+            return SensorDeviceClass.GAS
+        return SensorDeviceClass.VOLUME
+    return None
