@@ -191,6 +191,22 @@ def _meter_sensor(meter: Meter) -> TechemSensorDescription:
     )
 
 
+def _climate_sensor(room: str) -> TechemSensorDescription:
+    def reading(data: TechemData, quantity: str) -> Reading | None:
+        report = data.climate.get(quantity)
+        return report and report.rooms.get(room)
+
+    return TechemSensorDescription(
+        key=f"room_{slugify(room)}",
+        name="yesterday",
+        reading_fn=reading,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        classified=True,
+        device_fn=lambda home: room_device(home, room),
+    )
+
+
 def unique_id_suffix(quantity: str, key: str) -> str:
     """Return the unique ID suffix, keeping those of sensors created before 2.0."""
     if legacy := LEGACY_KEYS.get(quantity, {}).get(key):
@@ -213,6 +229,9 @@ def sensor_descriptions(data: TechemData) -> Iterator[tuple[str, TechemSensorDes
             ),
         ):
             yield quantity, description
+    for quantity, report in data.climate.items():
+        for room in report.rooms:
+            yield quantity, _climate_sensor(room)
 
 
 def current_devices(coordinator: TechemCoordinator) -> list[DeviceInfo]:

@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.techem.api import TechemApiError
 from custom_components.techem.const import (
     CONF_COUNTRY,
     CONF_REFRESH_TOKEN,
@@ -57,6 +58,8 @@ class FakeTechem:
     )
     tenancy: dict[str, Any] = field(default_factory=tenancy)
     units: dict[str, str] = field(default_factory=dict)
+    # Quantities Techem answers with an error.
+    rejected: set[str] = field(default_factory=set)
     partial_from: date | None = None
     queries: list[dict[str, str]] = field(default_factory=list)
 
@@ -73,6 +76,8 @@ class FakeTechem:
         query = dict(params)
         quantity = query["quantity"]
         self.queries.append(query)
+        if quantity in self.rejected:
+            raise TechemApiError(422, "invalid-quantity")
         series = [
             {
                 "quantity": quantity,
