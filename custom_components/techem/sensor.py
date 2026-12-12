@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.components.sensor import (
-    SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
@@ -28,7 +27,7 @@ from .models import (
     Meter,
     Reading,
 )
-from .quantities import device_class, quantity_name, unit
+from .quantities import unit
 
 # Unique ID suffixes of the sensors created before 2.0, by quantity and key.
 LEGACY_KEYS: Mapping[str, Mapping[str, str]] = {
@@ -37,16 +36,6 @@ LEGACY_KEYS: Mapping[str, Mapping[str, str]] = {
         "month_change_previous_period": "comparison_previous_period",
         "month_change_previous_year": "comparison_previous_year",
         "month_change_property_average": "comparison_property",
-    },
-    **{
-        quantity: {
-            "year_total": f"{legacy}_yearly",
-            "year_change": f"{legacy}_comparison_yearly",
-            "week_total": f"{legacy}_weekly",
-            "week_daily_average": f"{legacy}_daily_average",
-            "week_change": f"{legacy}_comparison_weekly",
-        }
-        for quantity, legacy in (("heat-energy", "energy"), ("total-water-volume", "water"))
     },
 }
 # Room and meter sensors before 2.0 only existed for heat cost allocators.
@@ -247,7 +236,7 @@ class TechemSensor(CoordinatorEntity[TechemCoordinator], SensorEntity):
         self._attr_unique_id = (
             f"techem_{coordinator.home_id}_{unique_id_suffix(quantity, description.key)}"
         )
-        self._attr_name = f"{quantity_name(quantity)} {description.name}"
+        self._attr_name = f"Heat {description.name}"
         self._attr_device_info = description.device_fn(coordinator.home_id)
 
     @property
@@ -274,14 +263,6 @@ class TechemSensor(CoordinatorEntity[TechemCoordinator], SensorEntity):
             return self.entity_description.native_unit_of_measurement
         reading = self._reading
         return reading and unit(reading.unit)
-
-    @property
-    def device_class(self) -> SensorDeviceClass | None:
-        """Classify totals that only grow, the kind the Energy dashboard accepts."""
-        reading = self._reading
-        if reading is None or self.state_class is not SensorStateClass.TOTAL_INCREASING:
-            return None
-        return device_class(self._quantity, unit(reading.unit))
 
     @property
     def extra_state_attributes(self) -> Mapping[str, Any] | None:

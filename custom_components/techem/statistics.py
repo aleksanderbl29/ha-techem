@@ -28,7 +28,7 @@ from homeassistant.util import slugify
 from .api import TechemApi
 from .const import DOMAIN
 from .models import ConsumptionQuery, ConsumptionReport, Period, Tenancy
-from .quantities import quantity_name, unit, unit_class
+from .quantities import unit
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -99,10 +99,10 @@ async def async_import_daily_statistics(
         StatisticMetaData(
             mean_type=StatisticMeanType.NONE,
             has_sum=True,
-            name=f"Techem {quantity_name(quantity)}",
+            name="Techem Heat",
             source=DOMAIN,
             statistic_id=stat_id,
-            unit_class=unit_class(ha_unit),
+            unit_class=None,
             unit_of_measurement=ha_unit,
         ),
         statistics,

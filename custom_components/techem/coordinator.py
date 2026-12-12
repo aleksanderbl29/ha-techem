@@ -36,7 +36,6 @@ from .models import (
     Reading,
     Tenancy,
 )
-from .quantities import CONSUMPTION_QUANTITIES
 from .statistics import async_import_daily_statistics
 
 _LOGGER = logging.getLogger(__name__)
@@ -181,16 +180,12 @@ class TechemCoordinator(DataUpdateCoordinator[TechemData]):
         if tenancy is None:
             raise ConfigEntryAuthFailed("The Techem home is no longer available to this account")
         periods = ReportPeriods.ending_before(dt_util.now().date(), tenancy)
-        quantities = sorted(
-            {q for meter in meters for q in meter.quantities} & CONSUMPTION_QUANTITIES.keys()
-        )
-        readings = await asyncio.gather(
-            *(self._fetch_quantity(tenancy_id, q, periods) for q in quantities)
-        )
+        meters = [meter for meter in meters if "hca" in meter.quantities]
+        readings = {"hca": await self._fetch_quantity(tenancy_id, "hca", periods)} if meters else {}
         return TechemData(
             tenancy=tenancy,
             meters={meter.id: meter for meter in meters},
-            quantities=dict(zip(quantities, readings, strict=True)),
+            quantities=readings,
         )
 
     async def _fetch_quantity(

@@ -5,7 +5,6 @@ from homeassistant.components.recorder.statistics import (
     list_statistic_ids,
     statistics_during_period,
 )
-from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.components.recorder.common import (
@@ -72,16 +71,9 @@ async def test_daily_readings_are_imported_and_continued(hass, techem):
     ]
 
 
-async def test_energy_and_water_totals_have_device_classes(hass, techem):
+async def test_only_allocator_readings_are_requested(hass, techem):
     techem.api.meters = [meter(10, "Kitchen", "heat-energy", "total-water-volume", "hca")]
-    techem.api.units = {"heat-energy": "kwh", "total-water-volume": "m3"}
     await setup(hass, tenancy_entry())
-
-    energy = state(hass, "techem_1_energy_yearly")
-    assert energy.attributes["device_class"] == SensorDeviceClass.ENERGY
-    assert energy.attributes["unit_of_measurement"] == "kWh"
-    assert (
-        state(hass, "techem_1_water_yearly").attributes["device_class"] == SensorDeviceClass.WATER
-    )
-    assert "device_class" not in state(hass, "techem_1_hca_year_total").attributes
-    assert "device_class" not in state(hass, "techem_1_energy_weekly").attributes
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert {q["quantity"] for q in techem.api.queries} == {"hca"}
+    assert state(hass, "techem_1_hca_year_total").attributes["unit_of_measurement"] == "enh"
