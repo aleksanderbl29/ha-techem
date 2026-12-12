@@ -5,7 +5,4 @@ node_modules/
 
 __pycache__/
 .direnv/
-flake.nix
-flake.lock
-.envrc
 result
