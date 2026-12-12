@@ -47,7 +47,7 @@ Values use the unit Techem reports. Heat cost allocators report units (`enh`), n
 2. Go to **Integrations**
 3. Click the **⋮** menu (three dots) and select **Custom repositories**
 4. Add this repository:
-   - **Repository**: `https://github.com/simon-bd/ha-techem`
+   - **Repository**: `https://github.com/aleksanderbl29/ha-techem`
    - **Category**: Integration
 5. Click **Download**
 6. **Restart Home Assistant**
@@ -58,8 +58,8 @@ Values use the unit Techem reports. Heat cost allocators report units (`enh`), n
 
 ### Manual Installation
 
-1. Download this repository
-2. Copy the `custom_components/techem` folder to your `config/custom_components/` directory
+1. Download `techem.zip` from the [latest release](https://github.com/aleksanderbl29/ha-techem/releases/latest)
+2. Unzip it into `config/custom_components/techem/`
 3. Restart Home Assistant
 4. Go to **Settings → Devices & Services**
 5. Click **+ Add Integration**
