@@ -34,9 +34,7 @@ PASSWORD_FIELDS = {
 }
 USER_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_COUNTRY, default="dk"): vol.In(
-            {code: country["name"] for code, country in COUNTRIES.items()}
-        ),
+        vol.Required(CONF_COUNTRY, default="dk"): vol.In(COUNTRIES),
         vol.Required(CONF_EMAIL): TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL)),
         **PASSWORD_FIELDS,
     }
