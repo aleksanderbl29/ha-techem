@@ -1,4 +1,5 @@
 """Async client for the Techem resident REST API (v2)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -115,9 +116,7 @@ class TechemClient:
         return Tokens.from_api(data)
 
     async def refresh(self, refresh_token: str) -> Tokens:
-        data = await self.request(
-            "POST", "auth/refresh", json={"refresh_token": refresh_token}
-        )
+        data = await self.request("POST", "auth/refresh", json={"refresh_token": refresh_token})
         return Tokens.from_api(data)
 
 
@@ -185,7 +184,9 @@ class TechemApi:
         return [Tenancy.from_api(item) for item in await self._get_all("tenancies", {"user": "me"})]
 
     async def meters(self, tenancy_id: int) -> list[Meter]:
-        items = await self._get_all("meters", {"tenancy": str(tenancy_id), "limit": str(PAGE_LIMIT)})
+        items = await self._get_all(
+            "meters", {"tenancy": str(tenancy_id), "limit": str(PAGE_LIMIT)}
+        )
         return [Meter.from_api(item) for item in items]
 
     async def consumption(self, query: ConsumptionQuery) -> ConsumptionReport:
@@ -230,4 +231,8 @@ async def _problem_code(response: aiohttp.ClientResponse) -> str:
         code = (await response.json(content_type=None)).get("code")
     except (aiohttp.ClientError, ValueError, AttributeError):
         code = None
-    return code if isinstance(code, str) and code.isascii() and len(code) <= 60 else f"http-{response.status}"
+    return (
+        code
+        if isinstance(code, str) and code.isascii() and len(code) <= 60
+        else f"http-{response.status}"
+    )

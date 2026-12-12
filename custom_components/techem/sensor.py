@@ -1,4 +1,5 @@
 """Sensor platform for Techem integration."""
+
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
@@ -134,7 +135,9 @@ def _change(key: str, name: str, reading_fn, comparison: str) -> TechemSensorDes
 
 
 SENSORS: tuple[TechemSensorDescription, ...] = (
-    _total("year_total", "this year", lambda d: d.year, state_class=SensorStateClass.TOTAL_INCREASING),
+    _total(
+        "year_total", "this year", lambda d: d.year, state_class=SensorStateClass.TOTAL_INCREASING
+    ),
     _change("year_change", "compared to last year", lambda d: d.year, COMPARISON_PREVIOUS_YEAR),
     _total("week_total", "last 7 days", lambda d: d.week),
     _total(
@@ -144,7 +147,9 @@ SENSORS: tuple[TechemSensorDescription, ...] = (
         per_day=True,
         icon="mdi:calendar-today",
     ),
-    _change("week_change", "compared to previous 7 days", lambda d: d.week, COMPARISON_PREVIOUS_PERIOD),
+    _change(
+        "week_change", "compared to previous 7 days", lambda d: d.week, COMPARISON_PREVIOUS_PERIOD
+    ),
     _total("month_total", "last 30 days", _month_total),
     _change(
         "month_change_previous_period",

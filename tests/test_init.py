@@ -1,11 +1,11 @@
 from unittest.mock import AsyncMock, patch
 
-import pytest
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.techem.api import TechemAuthError, TechemClient, Tokens
@@ -21,7 +21,12 @@ from custom_components.techem.const import (
 TENANCY = {"tenancy_id": 1, "address": "Home 1", "data_from": "2020-01-01", "data_to": "2030-01-01"}
 METERS = [
     {"meter_id": 10, "meter_number": "M10", "room_name": "Kitchen", "quantities": ["hca"]},
-    {"meter_id": 11, "meter_number": "M11", "room_name": "Bath", "quantities": ["hca", "indoor-temperature"]},
+    {
+        "meter_id": 11,
+        "meter_number": "M11",
+        "room_name": "Bath",
+        "quantities": ["hca", "indoor-temperature"],
+    },
 ]
 
 
@@ -45,7 +50,9 @@ def consumption(params):
     else:
         rows = [row(70.0)]
     return {
-        "series": [{"quantity": query["quantity"], "measurement_unit": "hca-unit", "expressed_as": None}],
+        "series": [
+            {"quantity": query["quantity"], "measurement_unit": "hca-unit", "expressed_as": None}
+        ],
         "comparisons": [{"comparison": name} for name in comparisons],
         "rows": rows,
         "total": total,
@@ -88,8 +95,13 @@ async def test_setup_creates_sensors_and_persists_the_rotated_token(hass, techem
         domain=DOMAIN,
         unique_id="1",
         version=2,
-        data={CONF_COUNTRY: "dk", CONF_EMAIL: "a@example.com", CONF_STORE_PASSWORD: False,
-              CONF_REFRESH_TOKEN: "first", CONF_TENANCY_ID: 1},
+        data={
+            CONF_COUNTRY: "dk",
+            CONF_EMAIL: "a@example.com",
+            CONF_STORE_PASSWORD: False,
+            CONF_REFRESH_TOKEN: "first",
+            CONF_TENANCY_ID: 1,
+        },
     )
     await setup(hass, entry)
 
@@ -119,8 +131,13 @@ async def test_rooms_are_devices_in_their_areas_with_their_meters(hass, techem):
         domain=DOMAIN,
         unique_id="1",
         version=2,
-        data={CONF_COUNTRY: "dk", CONF_EMAIL: "a@example.com", CONF_STORE_PASSWORD: False,
-              CONF_REFRESH_TOKEN: "first", CONF_TENANCY_ID: 1},
+        data={
+            CONF_COUNTRY: "dk",
+            CONF_EMAIL: "a@example.com",
+            CONF_STORE_PASSWORD: False,
+            CONF_REFRESH_TOKEN: "first",
+            CONF_TENANCY_ID: 1,
+        },
     )
     await setup(hass, entry)
 
@@ -141,12 +158,21 @@ async def test_graphql_entry_migrates_and_keeps_its_entities(hass, techem):
         domain=DOMAIN,
         unique_id="abc",
         version=1,
-        data={CONF_COUNTRY: "dk", CONF_EMAIL: "a@example.com", CONF_PASSWORD: "pw", CONF_OBJECT_ID: "abc"},
+        data={
+            CONF_COUNTRY: "dk",
+            CONF_EMAIL: "a@example.com",
+            CONF_PASSWORD: "pw",
+            CONF_OBJECT_ID: "abc",
+        },
     )
     entry.add_to_hass(hass)
     registry = er.async_get(hass)
     legacy = registry.async_get_or_create(
-        "sensor", DOMAIN, "techem_abc_heat_total", config_entry=entry, suggested_object_id="techem_heat_total"
+        "sensor",
+        DOMAIN,
+        "techem_abc_heat_total",
+        config_entry=entry,
+        suggested_object_id="techem_heat_total",
     )
     await setup(hass, entry)
 
@@ -172,10 +198,17 @@ async def test_rejected_session_starts_reauth(hass, techem):
         domain=DOMAIN,
         unique_id="1",
         version=2,
-        data={CONF_COUNTRY: "dk", CONF_EMAIL: "a@example.com", CONF_STORE_PASSWORD: False,
-              CONF_REFRESH_TOKEN: "used", CONF_TENANCY_ID: 1},
+        data={
+            CONF_COUNTRY: "dk",
+            CONF_EMAIL: "a@example.com",
+            CONF_STORE_PASSWORD: False,
+            CONF_REFRESH_TOKEN: "used",
+            CONF_TENANCY_ID: 1,
+        },
     )
     await setup(hass, entry)
 
     assert entry.state is ConfigEntryState.SETUP_ERROR
-    assert [flow["context"]["source"] for flow in hass.config_entries.flow.async_progress()] == [SOURCE_REAUTH]
+    assert [flow["context"]["source"] for flow in hass.config_entries.flow.async_progress()] == [
+        SOURCE_REAUTH
+    ]

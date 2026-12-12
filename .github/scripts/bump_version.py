@@ -1,7 +1,8 @@
 """Set the integration version in its manifest; run by semantic-release."""
+
 import json
-import sys
 from pathlib import Path
+import sys
 
 MANIFEST = Path("custom_components/techem/manifest.json")
 

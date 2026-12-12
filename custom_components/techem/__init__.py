@@ -1,4 +1,5 @@
 """Techem Energy Monitor integration."""
+
 from __future__ import annotations
 
 import logging
@@ -38,7 +39,10 @@ async def async_migrate_entry(hass: HomeAssistant, entry: TechemConfigEntry) -> 
     if entry.version > 2:
         return False
     if entry.version == 1:
-        data = {key: entry.data[key] for key in (CONF_COUNTRY, CONF_EMAIL, CONF_PASSWORD, CONF_OBJECT_ID)}
+        data = {
+            key: entry.data[key]
+            for key in (CONF_COUNTRY, CONF_EMAIL, CONF_PASSWORD, CONF_OBJECT_ID)
+        }
         hass.config_entries.async_update_entry(
             entry, data={**data, CONF_STORE_PASSWORD: True}, version=2
         )

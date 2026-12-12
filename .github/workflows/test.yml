@@ -17,6 +17,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Run Ruff linter
+        run: uvx ruff check .
+
+      - name: Run Ruff formatter check
+        run: uvx ruff format --check .
+
   pytest:
     name: Pytest
     runs-on: ubuntu-latest

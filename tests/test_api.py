@@ -21,25 +21,31 @@ def row(value, *, room=None, meter=None, comparisons=()):
         "summary": [value, None],
         "room_name": room,
         "meter_id": meter,
-        "comparisons": [
-            {"summary": [v, None], "change_ratio": [r, None]} for v, r in comparisons
-        ],
+        "comparisons": [{"summary": [v, None], "change_ratio": [r, None]} for v, r in comparisons],
     }
 
 
 class ConsumptionQueryTest(unittest.TestCase):
     def test_grouped_query_requests_total_and_repeats_comparisons(self):
         query = ConsumptionQuery(
-            7, "hca", date(2026, 1, 1), date(2026, 1, 7), "room",
+            7,
+            "hca",
+            date(2026, 1, 1),
+            date(2026, 1, 7),
+            "room",
             ("previous-period", "previous-year"),
         )
         self.assertEqual(
             query.to_params(),
             [
-                ("tenancy", "7"), ("quantity", "hca"),
-                ("from_date", "2026-01-01"), ("to_date", "2026-01-07"),
-                ("group_by", "room"), ("total", "true"),
-                ("comparison", "previous-period"), ("comparison", "previous-year"),
+                ("tenancy", "7"),
+                ("quantity", "hca"),
+                ("from_date", "2026-01-01"),
+                ("to_date", "2026-01-07"),
+                ("group_by", "room"),
+                ("total", "true"),
+                ("comparison", "previous-period"),
+                ("comparison", "previous-year"),
             ],
         )
 
@@ -54,7 +60,10 @@ class ConsumptionReportTest(unittest.TestCase):
         report = ConsumptionReport.from_api(
             {
                 "series": SERIES,
-                "comparisons": [{"comparison": "previous-period"}, {"comparison": "property-average"}],
+                "comparisons": [
+                    {"comparison": "previous-period"},
+                    {"comparison": "property-average"},
+                ],
                 "rows": [row(10.0, room="Kitchen", comparisons=[(20.0, -0.5), (None, None)])],
                 "total": row(25.0, comparisons=[(50.0, -0.5), (20.0, 0.25)]),
             },
@@ -76,7 +85,12 @@ class ConsumptionReportTest(unittest.TestCase):
 
     def test_meter_rows(self):
         report = ConsumptionReport.from_api(
-            {"series": SERIES, "comparisons": [], "rows": [row(1.0, meter=3), row(2.0, meter=4)], "total": None},
+            {
+                "series": SERIES,
+                "comparisons": [],
+                "rows": [row(1.0, meter=3), row(2.0, meter=4)],
+                "total": None,
+            },
             "hca",
         )
         self.assertIsNone(report.total)
@@ -154,14 +168,28 @@ class TechemApiTest(unittest.IsolatedAsyncioTestCase):
         client = FakeClient()
         client.responses["tenancies"] = [
             TechemAuthError(401, "invalid-token"),
-            {"results": [{"tenancy_id": 1, "address": "Home", "data_from": "2026-01-01", "data_to": "2026-02-01"}], "next": None},
+            {
+                "results": [
+                    {
+                        "tenancy_id": 1,
+                        "address": "Home",
+                        "data_from": "2026-01-01",
+                        "data_to": "2026-02-01",
+                    }
+                ],
+                "next": None,
+            },
         ]
         api = TechemApi(client, TechemAuth(client, tokens=tokens("stale")))
         [tenancy] = await api.tenancies()
         self.assertEqual((tenancy.id, tenancy.address), (1, "Home"))
         self.assertEqual(
             client.calls,
-            [("get", "tenancies", "access-stale"), ("refresh", "refresh-stale"), ("get", "tenancies", "access-from-refresh-stale")],
+            [
+                ("get", "tenancies", "access-stale"),
+                ("refresh", "refresh-stale"),
+                ("get", "tenancies", "access-from-refresh-stale"),
+            ],
         )
 
     async def test_follows_pagination_within_the_api(self):

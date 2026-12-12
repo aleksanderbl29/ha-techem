@@ -1,10 +1,9 @@
 """Config flow for Techem integration."""
+
 from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
-
-import voluptuous as vol
 
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
@@ -16,6 +15,7 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+import voluptuous as vol
 
 from .api import TechemApi, TechemAuth, TechemAuthError, TechemClient, TechemError
 from .const import (
@@ -51,9 +51,7 @@ class TechemConfigFlow(ConfigFlow, domain=DOMAIN):
         self._entry_data: dict[str, Any] = {}
         self._tenancies: dict[int, Tenancy] = {}
 
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the country and credentials."""
         errors = await self._sign_in(user_input) if user_input else {}
         if user_input and not errors:
@@ -65,9 +63,7 @@ class TechemConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_reauth(
-        self, entry_data: Mapping[str, Any]
-    ) -> ConfigFlowResult:
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         """Start re-authentication after Techem rejected the stored session."""
         return await self.async_step_reauth_confirm()
 
@@ -162,6 +158,4 @@ class TechemConfigFlow(ConfigFlow, domain=DOMAIN):
         ):
             return self.async_abort(reason="already_configured")
         kept = {k: v for k, v in entry.data.items() if k != CONF_PASSWORD}
-        return self.async_update_reload_and_abort(
-            entry, unique_id=unique_id, data={**kept, **data}
-        )
+        return self.async_update_reload_and_abort(entry, unique_id=unique_id, data={**kept, **data})
