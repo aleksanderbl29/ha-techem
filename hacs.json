@@ -1,8 +1,6 @@
 {
   "name": "Techem Energy Monitor",
-  "content_in_root": false,
-  "filename": "techem",
-  "render_readme": true,
-  "domains": ["sensor"],
-  "homeassistant": "2024.1.0"
+  "country": ["DK", "NO"],
+  "homeassistant": "2025.2.0",
+  "render_readme": true
 }
