@@ -1,312 +1,257 @@
 """Sensor platform for Techem integration."""
 from __future__ import annotations
-from datetime import timedelta
-import logging
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, UnitOfEnergy, UnitOfVolume, PERCENTAGE
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, CoordinatorEntity
-from homeassistant.util import slugify
-from .const import DOMAIN, CONF_COUNTRY, CONF_OBJECT_ID, UNIT_HCA
-from .techem_api import TechemAPI
 
-_LOGGER = logging.getLogger(__name__)
-SCAN_INTERVAL = timedelta(hours=1)
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import PERCENTAGE, UnitOfEnergy, UnitOfVolume
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
+
+from .const import CONF_OBJECT_ID, CONF_TENANCY_ID, DOMAIN
+from .coordinator import QuantityData, TechemConfigEntry, TechemCoordinator
+from .models import (
+    COMPARISON_PREVIOUS_PERIOD,
+    COMPARISON_PREVIOUS_YEAR,
+    COMPARISON_PROPERTY_AVERAGE,
+    Meter,
+    Reading,
+)
+
+QUANTITY_NAMES = {
+    "hca": "Heat",
+    "heat-energy": "Heat energy",
+    "heat-volume": "Heat volume",
+    "gas-volume": "Gas",
+    "hot-water-volume": "Hot water",
+    "cold-water-volume": "Cold water",
+    "total-water-volume": "Water",
+    "electricity-energy": "Electricity",
+    "cooling-energy": "Cooling energy",
+    "cooling-volume": "Cooling volume",
+}
+
+# Techem measurement units; unknown units are shown as Techem names them.
+UNITS = {
+    "hca-unit": "enh",  # Heat cost allocator units, the unit used before 2.0
+    "kwh": UnitOfEnergy.KILO_WATT_HOUR,
+    "mwh": UnitOfEnergy.MEGA_WATT_HOUR,
+    "m3": UnitOfVolume.CUBIC_METERS,
+    "liter": UnitOfVolume.LITERS,
+}
+
+# Unique ID suffixes of the sensors created before 2.0, by quantity and key.
+LEGACY_KEYS: Mapping[str, Mapping[str, str]] = {
+    "hca": {
+        "month_total": "heat_total",
+        "month_change_previous_period": "comparison_previous_period",
+        "month_change_previous_year": "comparison_previous_year",
+        "month_change_property_average": "comparison_property",
+    },
+    **{
+        quantity: {
+            "year_total": f"{legacy}_yearly",
+            "year_change": f"{legacy}_comparison_yearly",
+            "week_total": f"{legacy}_weekly",
+            "week_daily_average": f"{legacy}_daily_average",
+            "week_change": f"{legacy}_comparison_weekly",
+        }
+        for quantity, legacy in (("heat-energy", "energy"), ("total-water-volume", "water"))
+    },
+}
+# Room and meter sensors before 2.0 only existed for heat cost allocators.
+LEGACY_UNPREFIXED_QUANTITY = "hca"
+
+
+@dataclass(frozen=True, kw_only=True)
+class TechemSensorDescription(SensorEntityDescription):
+    """Describes a sensor derived from one reading of a quantity."""
+
+    reading_fn: Callable[[QuantityData], Reading | None]
+    # Report the change against this comparison in percent instead of the value.
+    comparison: str | None = None
+    per_day: bool = False
+    attributes: Mapping[str, Any] = field(default_factory=dict)
+
+
+def _month_total(data: QuantityData) -> Reading | None:
+    return data.month and data.month.total
+
+
+def _total(key: str, name: str, reading_fn, **kwargs) -> TechemSensorDescription:
+    return TechemSensorDescription(
+        key=key,
+        name=name,
+        reading_fn=reading_fn,
+        state_class=kwargs.pop("state_class", SensorStateClass.MEASUREMENT),
+        suggested_display_precision=1,
+        **kwargs,
+    )
+
+
+def _change(key: str, name: str, reading_fn, comparison: str) -> TechemSensorDescription:
+    return TechemSensorDescription(
+        key=key,
+        name=name,
+        reading_fn=reading_fn,
+        comparison=comparison,
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=0,
+        icon="mdi:percent",
+    )
+
+
+SENSORS: tuple[TechemSensorDescription, ...] = (
+    _total("year_total", "this year", lambda d: d.year, state_class=SensorStateClass.TOTAL_INCREASING),
+    _change("year_change", "compared to last year", lambda d: d.year, COMPARISON_PREVIOUS_YEAR),
+    _total("week_total", "last 7 days", lambda d: d.week),
+    _total(
+        "week_daily_average",
+        "daily average last 7 days",
+        lambda d: d.week,
+        per_day=True,
+        icon="mdi:calendar-today",
+    ),
+    _change("week_change", "compared to previous 7 days", lambda d: d.week, COMPARISON_PREVIOUS_PERIOD),
+    _total("month_total", "last 30 days", _month_total),
+    _change(
+        "month_change_previous_period",
+        "last 30 days compared to previous period",
+        _month_total,
+        COMPARISON_PREVIOUS_PERIOD,
+    ),
+    _change(
+        "month_change_previous_year",
+        "last 30 days compared to last year",
+        _month_total,
+        COMPARISON_PREVIOUS_YEAR,
+    ),
+    _change(
+        "month_change_property_average",
+        "last 30 days compared to property average",
+        _month_total,
+        COMPARISON_PROPERTY_AVERAGE,
+    ),
+)
+
+
+def _room_sensor(room: str) -> TechemSensorDescription:
+    return _total(
+        f"room_{slugify(room)}",
+        f"{room} last 30 days",
+        lambda d: d.month and d.month.rooms.get(room),
+        icon="mdi:home-thermometer",
+    )
+
+
+def _meter_sensor(meter: Meter) -> TechemSensorDescription:
+    return _total(
+        f"meter_{meter.number}",
+        f"meter {meter.room or meter.number} last 30 days",
+        lambda d: d.month_by_meter and d.month_by_meter.meters.get(meter.id),
+        icon="mdi:gauge",
+        attributes={"meter_number": meter.number, "room": meter.room},
+    )
+
+
+def unique_id_suffix(quantity: str, key: str) -> str:
+    """Return the unique ID suffix, keeping those of sensors created before 2.0."""
+    if legacy := LEGACY_KEYS.get(quantity, {}).get(key):
+        return legacy
+    if quantity == LEGACY_UNPREFIXED_QUANTITY and key.startswith(("room_", "meter_")):
+        return key
+    return f"{quantity}_{key}"
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    entry: TechemConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up Techem sensors."""
-    api = TechemAPI(
-        entry.data[CONF_EMAIL],
-        entry.data[CONF_PASSWORD],
-        entry.data[CONF_OBJECT_ID],
-        entry.data[CONF_COUNTRY]
-    )
-
-    # Create coordinators for yearly and weekly data
-    yearly_coordinator = DataUpdateCoordinator(
-        hass,
-        _LOGGER,
-        name="techem_yearly",
-        update_method=lambda: hass.async_add_executor_job(api.get_data, True),
-        update_interval=SCAN_INTERVAL,
-    )
-
-    weekly_coordinator = DataUpdateCoordinator(
-        hass,
-        _LOGGER,
-        name="techem_weekly",
-        update_method=lambda: hass.async_add_executor_job(api.get_data, False),
-        update_interval=SCAN_INTERVAL,
-    )
-
-    # Create coordinator for KPI data (rooms, meters, comparisons)
-    kpi_coordinator = DataUpdateCoordinator(
-        hass,
-        _LOGGER,
-        name="techem_kpi",
-        update_method=lambda: hass.async_add_executor_job(api.get_kpi_data, 30),
-        update_interval=SCAN_INTERVAL,
-    )
-
-    # Fetch initial data
-    await yearly_coordinator.async_config_entry_first_refresh()
-    await weekly_coordinator.async_config_entry_first_refresh()
-    await kpi_coordinator.async_config_entry_first_refresh()
-
-    object_id = entry.data[CONF_OBJECT_ID]
-
-    sensors = [
-        # Base yearly sensors (4)
-        TechemBaseSensor(yearly_coordinator, "energy", "Energy This Year", UnitOfEnergy.KILO_WATT_HOUR, 0, object_id, "yearly"),
-        TechemBaseSensor(yearly_coordinator, "water", "Water This Year", UnitOfVolume.CUBIC_METERS, 1, object_id, "yearly"),
-        TechemComparisonSensor(yearly_coordinator, "energy", "Energy Compared to Last Year", PERCENTAGE, 0, object_id, "yearly"),
-        TechemComparisonSensor(yearly_coordinator, "water", "Water Compared to Last Year", PERCENTAGE, 1, object_id, "yearly"),
-        
-        # Base weekly sensors (6)
-        TechemBaseSensor(weekly_coordinator, "energy", "Energy This Week", UnitOfEnergy.KILO_WATT_HOUR, 0, object_id, "weekly"),
-        TechemBaseSensor(weekly_coordinator, "water", "Water This Week", UnitOfVolume.CUBIC_METERS, 1, object_id, "weekly"),
-        TechemDailyAverageSensor(weekly_coordinator, "energy", "Energy Daily Average Last 7 Days", UnitOfEnergy.KILO_WATT_HOUR, 0, object_id),
-        TechemDailyAverageSensor(weekly_coordinator, "water", "Water Daily Average Last 7 Days", UnitOfVolume.CUBIC_METERS, 1, object_id),
-        TechemComparisonSensor(weekly_coordinator, "energy", "Energy Compared to Previous Week", PERCENTAGE, 0, object_id, "weekly"),
-        TechemComparisonSensor(weekly_coordinator, "water", "Water Compared to Previous Week", PERCENTAGE, 1, object_id, "weekly"),
-    ]
-
-    # Add KPI-based sensors if data is available
-    if kpi_coordinator.data:
-        # Total heat sensor
-        sensors.append(
-            TechemTotalHeatSensor(kpi_coordinator, object_id)
+    """Set up Techem sensors for every quantity, room and meter with data."""
+    coordinator = entry.runtime_data
+    data = coordinator.data
+    async_add_entities(
+        TechemSensor(coordinator, quantity, description)
+        for quantity, readings in data.quantities.items()
+        for description in (
+            *SENSORS,
+            *(_room_sensor(room) for room in readings.month.rooms if readings.month),
+            *(
+                _meter_sensor(data.meters[meter_id])
+                for meter_id in (readings.month_by_meter.meters if readings.month_by_meter else ())
+                if meter_id in data.meters
+            ),
         )
-        
-        # Property comparison sensors
-        sensors.extend([
-            TechemPropertyComparisonSensor(kpi_coordinator, "previous_period", "Heat vs Previous Period", object_id),
-            TechemPropertyComparisonSensor(kpi_coordinator, "previous_year", "Heat vs Previous Year", object_id),
-            TechemPropertyComparisonSensor(kpi_coordinator, "property", "Heat vs Property Average", object_id),
-        ])
-        
-        # Dynamic room sensors
-        rooms = kpi_coordinator.data.get("rooms", [])
-        for room in rooms:
-            sensors.append(
-                TechemRoomSensor(kpi_coordinator, room["label"], object_id)
-            )
-        
-        # Dynamic meter sensors
-        meters = kpi_coordinator.data.get("meters", [])
-        for meter in meters:
-            meter_number = meter["object"]["group"]["meter"]["number"]
-            room_name = meter["object"]["group"]["meter"]["roomName"]
-            sensors.append(
-                TechemMeterSensor(kpi_coordinator, meter_number, room_name, object_id)
-            )
-
-    async_add_entities(sensors)
+    )
 
 
-class TechemBaseSensor(CoordinatorEntity, SensorEntity):
-    """Techem base sensor showing current period value."""
+class TechemSensor(CoordinatorEntity[TechemCoordinator], SensorEntity):
+    """A reading of one quantity of a Techem tenancy."""
 
-    def __init__(self, coordinator, sensor_type: str, name: str, unit: str, index: int, object_id: str, period: str):
-        """Initialize the sensor."""
+    entity_description: TechemSensorDescription
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: TechemCoordinator,
+        quantity: str,
+        description: TechemSensorDescription,
+    ) -> None:
         super().__init__(coordinator)
-        self._sensor_type = sensor_type
-        self._index = index
-        self._attr_name = f"Techem {name}"
-        self._attr_unique_id = f"techem_{object_id}_{sensor_type}_{period}"
-        self._attr_native_unit_of_measurement = unit
-        self._attr_state_class = SensorStateClass.TOTAL_INCREASING
+        self.entity_description = description
+        self._quantity = quantity
+        entry_data = coordinator.config_entry.data
+        prefix = entry_data.get(CONF_OBJECT_ID) or str(entry_data[CONF_TENANCY_ID])
+        self._attr_unique_id = f"techem_{prefix}_{unique_id_suffix(quantity, description.key)}"
+        self._attr_name = f"{QUANTITY_NAMES.get(quantity, quantity)} {description.name}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, prefix)},
+            name="Techem",
+            manufacturer="Techem",
+            entry_type=DeviceEntryType.SERVICE,
+        )
 
     @property
-    def native_value(self):
-        """Return the state of the sensor."""
-        if self.coordinator.data and "values" in self.coordinator.data:
-            raw_value = self.coordinator.data["values"][self._index]
-            if self._sensor_type == "water":
-                return round(raw_value, 3)
-            return round(raw_value, 1)
-        return None
+    def _reading(self) -> Reading | None:
+        readings = self.coordinator.data.quantities.get(self._quantity)
+        return readings and self.entity_description.reading_fn(readings)
 
     @property
-    def extra_state_attributes(self):
-        """Return extra attributes."""
-        if self.coordinator.data and "comparisonValues" in self.coordinator.data:
-            comp_value = self.coordinator.data["comparisonValues"][self._index]
-            if self._sensor_type == "water":
-                comp = round(comp_value, 3)
-            else:
-                comp = round(comp_value, 1)
-            return {"comparison": comp}
-        return {}
-
-
-class TechemComparisonSensor(CoordinatorEntity, SensorEntity):
-    """Techem comparison sensor showing percentage change."""
-
-    def __init__(self, coordinator, sensor_type: str, name: str, unit: str, index: int, object_id: str, period: str):
-        """Initialize the sensor."""
-        super().__init__(coordinator)
-        self._sensor_type = sensor_type
-        self._index = index
-        self._attr_name = f"Techem {name}"
-        self._attr_unique_id = f"techem_{object_id}_{sensor_type}_comparison_{period}"
-        self._attr_native_unit_of_measurement = unit
-        self._attr_icon = "mdi:percent"
-
-    @property
-    def native_value(self):
-        """Return the percentage change."""
-        if self.coordinator.data and "values" in self.coordinator.data and "comparisonValues" in self.coordinator.data:
-            current = self.coordinator.data["values"][self._index]
-            last = self.coordinator.data["comparisonValues"][self._index]
-            
-            if last and last > 0:
-                diff = current - last
-                percent = (diff / last) * 100
-                return round(percent, 0)
-        return None
-
-
-class TechemDailyAverageSensor(CoordinatorEntity, SensorEntity):
-    """Techem daily average sensor for weekly data."""
-
-    def __init__(self, coordinator, sensor_type: str, name: str, unit: str, index: int, object_id: str):
-        """Initialize the sensor."""
-        super().__init__(coordinator)
-        self._sensor_type = sensor_type
-        self._index = index
-        self._attr_name = f"Techem {name}"
-        self._attr_unique_id = f"techem_{object_id}_{sensor_type}_daily_average"
-        self._attr_native_unit_of_measurement = unit
-        self._attr_icon = "mdi:calendar-today"
-
-    @property
-    def native_value(self):
-        """Return the daily average."""
-        if self.coordinator.data and "values" in self.coordinator.data:
-            weekly_value = self.coordinator.data["values"][self._index]
-            daily_avg = weekly_value / 7
-            
-            if self._sensor_type == "water":
-                return round(daily_avg, 3)
-            return round(daily_avg, 1)
-        return None
-
-
-class TechemTotalHeatSensor(CoordinatorEntity, SensorEntity):
-    """Techem total heat consumption sensor."""
-
-    def __init__(self, coordinator, object_id: str):
-        """Initialize the sensor."""
-        super().__init__(coordinator)
-        self._attr_name = "Techem Heat Total"
-        self._attr_unique_id = f"techem_{object_id}_heat_total"
-        self._attr_native_unit_of_measurement = UNIT_HCA
-        self._attr_state_class = SensorStateClass.TOTAL_INCREASING
-        self._attr_icon = "mdi:radiator"
-
-    @property
-    def native_value(self):
-        """Return the total heat consumption."""
-        if self.coordinator.data:
-            return round(self.coordinator.data.get("total", 0), 1)
-        return None
-
-
-class TechemPropertyComparisonSensor(CoordinatorEntity, SensorEntity):
-    """Techem property comparison sensor."""
-
-    def __init__(self, coordinator, comparison_type: str, name: str, object_id: str):
-        """Initialize the sensor."""
-        super().__init__(coordinator)
-        self._comparison_type = comparison_type
-        self._attr_name = f"Techem {name}"
-        self._attr_unique_id = f"techem_{object_id}_comparison_{comparison_type}"
-        self._attr_native_unit_of_measurement = PERCENTAGE
-        self._attr_icon = "mdi:percent"
-
-    @property
-    def native_value(self):
-        """Return the comparison percentage."""
-        if not self.coordinator.data:
+    def native_value(self) -> float | None:
+        reading = self._reading
+        description = self.entity_description
+        if reading is None:
             return None
-            
-        total = self.coordinator.data.get("total", 0)
-        if total == 0:
-            return None
-            
-        if self._comparison_type == "previous_period":
-            compare_value = self.coordinator.data.get("previousPeriod", 0)
-        elif self._comparison_type == "previous_year":
-            compare_value = self.coordinator.data.get("previousYear", 0)
-        elif self._comparison_type == "property":
-            compare_value = self.coordinator.data.get("propertyComparison", 0)
-        else:
-            return None
-            
-        if compare_value and compare_value > 0:
-            diff = total - compare_value
-            percent = (diff / compare_value) * 100
-            return round(percent, 0)
-        return None
-
-
-class TechemRoomSensor(CoordinatorEntity, SensorEntity):
-    """Techem room consumption sensor."""
-
-    def __init__(self, coordinator, room_label: str, object_id: str):
-        """Initialize the sensor."""
-        super().__init__(coordinator)
-        self._room_label = room_label
-        self._attr_name = f"Techem Heat {room_label}"
-        self._attr_unique_id = f"techem_{object_id}_room_{slugify(room_label)}"
-        self._attr_native_unit_of_measurement = UNIT_HCA
-        self._attr_state_class = SensorStateClass.TOTAL_INCREASING
-        self._attr_icon = "mdi:home-thermometer"
+        if description.comparison:
+            return reading.change_percent(description.comparison)
+        if reading.value is None or not description.per_day:
+            return reading.value
+        days = self.coordinator.data.quantities[self._quantity].week_days
+        return reading.value / days if days else None
 
     @property
-    def native_value(self):
-        """Return the room consumption."""
-        if self.coordinator.data and "rooms" in self.coordinator.data:
-            for room in self.coordinator.data["rooms"]:
-                if room["label"] == self._room_label:
-                    return round(room["value"], 1)
-        return None
-
-
-class TechemMeterSensor(CoordinatorEntity, SensorEntity):
-    """Techem individual meter sensor."""
-
-    def __init__(self, coordinator, meter_number: str, room_name: str, object_id: str):
-        """Initialize the sensor."""
-        super().__init__(coordinator)
-        self._meter_number = meter_number
-        self._room_name = room_name
-        self._attr_name = f"Techem Meter {room_name}"
-        self._attr_unique_id = f"techem_{object_id}_meter_{meter_number}"
-        self._attr_native_unit_of_measurement = UNIT_HCA
-        self._attr_state_class = SensorStateClass.TOTAL_INCREASING
-        self._attr_icon = "mdi:gauge"
+    def native_unit_of_measurement(self) -> str | None:
+        if self.entity_description.native_unit_of_measurement:
+            return self.entity_description.native_unit_of_measurement
+        reading = self._reading
+        return reading and UNITS.get(reading.unit, reading.unit)
 
     @property
-    def native_value(self):
-        """Return the meter reading."""
-        if self.coordinator.data and "meters" in self.coordinator.data:
-            for meter in self.coordinator.data["meters"]:
-                if meter["object"]["group"]["meter"]["number"] == self._meter_number:
-                    return round(meter["value"], 1)
-        return None
-
-    @property
-    def extra_state_attributes(self):
-        """Return meter details."""
-        return {
-            "meter_number": self._meter_number,
-            "room": self._room_name
-        }
+    def extra_state_attributes(self) -> Mapping[str, Any] | None:
+        reading = self._reading
+        attributes = dict(self.entity_description.attributes)
+        if reading and not (self.entity_description.comparison or self.entity_description.per_day):
+            attributes |= {
+                name.replace("-", "_"): cmp.value for name, cmp in reading.comparisons.items()
+            }
+        return attributes or None
