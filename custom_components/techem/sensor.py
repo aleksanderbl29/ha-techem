@@ -217,6 +217,14 @@ def sensor_descriptions(data: TechemData) -> Iterator[tuple[str, TechemSensorDes
             yield quantity, description
 
 
+def current_devices(coordinator: TechemCoordinator) -> list[DeviceInfo]:
+    """Return the devices of the sensors the latest data has readings for."""
+    return [
+        description.device_fn(coordinator.home_id)
+        for _, description in sensor_descriptions(coordinator.data)
+    ]
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: TechemConfigEntry,
