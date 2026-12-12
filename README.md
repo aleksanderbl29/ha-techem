@@ -1,37 +1,41 @@
 # Techem Energy Monitor for Home Assistant
 
-A Home Assistant integration for monitoring energy and water consumption from Techem heating cost allocators.
+A Home Assistant integration for monitoring heat and water consumption measured by Techem.
 
-This integration provides near real-time access to your Techem consumption data, with updates approximately every hour (depending on Techem meter reporting).
+This integration provides access to your Techem consumption data, with updates approximately every hour (depending on Techem meter reporting).
 
 <img width="1912" height="1207" alt="image" src="https://github.com/user-attachments/assets/01dc4e7a-66ff-4312-b51b-66d7f6f1d6b2" />
 
 
 ## Features
 
-- ✅ **Easy Setup**: Configure through Home Assistant UI - no YAML required
-- ✅ **10 Sensors**: Access to your energy and water consumption as provided by Techem.
+- ✅ **Easy Setup**: Sign in through the Home Assistant UI. Your home is found automatically, no YAML or browser developer tools required
+- ✅ **Every Meter Type**: Sensors for each consumption type your home has, such as heat cost allocators, heat energy and water
+- ✅ **Rooms and Meters**: Consumption per room and per meter
 - ✅ **Multi-Country**: Supports Denmark (.dk) and Norway (.no)
 - ✅ **Automatic Updates**: Data refreshes every hour
-- ✅ **Comparison Data**: View consumption compared to previous periods based on Techem data.
+- ✅ **Comparison Data**: Consumption compared to previous periods, last year and the property average, as calculated by Techem
 
 ## Sensors
 
-The integration creates 10 sensors:
+For each consumption type your home has (shown here for heat cost allocators, named **Heat**), the integration creates:
 
-### Yearly Sensors (4)
-- **Energy This Year**: Total kWh consumed this year
-- **Water This Year**: Total m³ consumed this year  
-- **Energy Compared to Last Year**: Percentage change vs. last year
-- **Water Compared to Last Year**: Percentage change vs. last year
+### Totals
+- **Heat this year**: Consumption from January 1 to yesterday
+- **Heat last 7 days**: Consumption in the last 7 complete days
+- **Heat daily average last 7 days**: Average consumption per day
+- **Heat last 30 days**: Consumption in the last 30 complete days
 
-### Weekly Sensors (6)
-- **Energy This Week**: Total kWh in the last 7 days
-- **Water This Week**: Total m³ in the last 7 days
-- **Energy Daily Average Last 7 Days**: Average kWh per day
-- **Water Daily Average Last 7 Days**: Average m³ per day
-- **Energy Compared to Previous Week**: Percentage change vs. previous 7 days
-- **Water Compared to Previous Week**: Percentage change vs. previous 7 days
+### Comparisons (%)
+- **Heat compared to last year**: This year vs. the same period last year
+- **Heat compared to previous 7 days**
+- **Heat last 30 days compared to previous period**, **to last year** and **to property average**
+
+### Rooms and Meters
+- **Heat _room_ last 30 days**: One sensor per room
+- **Heat meter _room_ last 30 days**: One sensor per meter, with the meter number as an attribute
+
+Values use the unit Techem reports. Heat cost allocators report units (`enh`), not kWh. Comparisons show `unknown` when Techem has no data for the comparison period.
 
 ## Installation
 
@@ -63,32 +67,23 @@ The integration creates 10 sensors:
 
 When adding the integration, you'll need:
 
-### 1. Email
-Your TechemAdmin login email
-
-### 2. Password
-Your TechemAdmin password
-
-**⚠️ Important**: Techem requires passwords with at least 12 characters, 1 number, 1 uppercase, 1 lowercase, and 1 special character. 
-
-If your password contains special characters like `!`, `$`, `#`, `%`, etc., the integration handles this automatically - no need to escape or quote them.
-
-### 3. Object ID
-Your Techem object ID (approx. 20 characters, base64-encoded string)
-
-**How to find your Object ID:**
-1. Log in to [TechemAdmin](https://beboer.techemadmin.dk/) (or .no for Norway)
-2. Open your browser's Developer Tools (F12)
-3. Go to the **Network** tab
-4. Refresh the page (F5)
-5. Find a `graphql` request in the network list
-6. Click on it and view the **Request** tab
-7. Look for `objectId` - copy the value (e.g., `dGZ4eE1UZTdOLjYxX18yMzQ1Njc4`)
-
-### 4. Country
+### 1. Country
 Select your country:
 - **Denmark** (uses techemadmin.dk)
 - **Norway** (uses techemadmin.no)
+
+### 2. Email and Password
+The email and password you use for the Techem resident app or [app.techem.dk](https://app.techem.dk/).
+
+### 3. Remember password
+On by default. Home Assistant then stores your password and can sign in again by itself if its session ends.
+
+Turn it off to store only a session token. The token is renewed every hour, but if Techem ends the session (for example when Home Assistant has been offline for 30 days), Home Assistant asks you to sign in again.
+
+If your account has access to several homes, you're asked to choose one. Add the integration again to monitor another home.
+
+### Upgrading from 1.x
+Techem replaced the API that version 1.x used, so 1.x no longer receives data. Version 2.0 migrates your existing setup automatically: it signs in with your stored credentials, finds your home and keeps your existing heat sensors and their history. The object ID is no longer needed. If your account has several homes, Home Assistant asks you to sign in again and choose one.
 
 ## Usage Examples
 
@@ -96,21 +91,21 @@ Select your country:
 
 ```yaml
 type: entities
-title: Techem Energy
+title: Techem Heat
 entities:
-  - entity: sensor.techem_energy_this_year
-  - entity: sensor.techem_energy_compared_to_last_year
-  - entity: sensor.techem_energy_daily_average_last_7_days
+  - entity: sensor.techem_heat_this_year
+  - entity: sensor.techem_heat_compared_to_last_year
+  - entity: sensor.techem_heat_daily_average_last_7_days
 ```
 
 ### History Graph
 
 ```yaml
 type: history-graph
-title: Energy Usage
+title: Heat Usage
 entities:
-  - entity: sensor.techem_energy_this_week
-  - entity: sensor.techem_water_this_week
+  - entity: sensor.techem_heat_last_7_days
+  - entity: sensor.techem_heat_last_30_days
 hours_to_show: 168
 ```
 
@@ -118,33 +113,31 @@ hours_to_show: 168
 
 ```yaml
 automation:
-  - alias: "High Energy Usage Alert"
+  - alias: "High Heat Usage Alert"
     trigger:
       - platform: numeric_state
-        entity_id: sensor.techem_energy_daily_average_last_7_days
+        entity_id: sensor.techem_heat_daily_average_last_7_days
         above: 50
     action:
       - service: notify.mobile_app
         data:
-          message: "Energy usage is high: {{ states('sensor.techem_energy_daily_average_last_7_days') }} kWh/day"
+          message: "Heat usage is high: {{ states('sensor.techem_heat_daily_average_last_7_days') }} units/day"
 ```
 
 ## Troubleshooting
 
-### "Invalid Auth" Error
+### "Invalid email or password" Error
 - Double-check your email and password
-- Verify you can log in at [TechemAdmin](https://beboer.techemadmin.dk/)
+- Verify you can log in at [app.techem.dk](https://app.techem.dk/)
 - Make sure you selected the correct country
 
 ### Sensors Show "Unknown"
-- Wait up to 1 hour for the first data fetch
-- Or manually update: **Settings → Devices & Services → Techem → ⋮ → Reload**
+- Comparisons are unknown when Techem has no data for the comparison period, for example last year in a new home
+- Manually update: **Settings → Devices & Services → Techem → ⋮ → Reload**
 - Check Home Assistant logs for errors
 
-### "Failed to Get Token" Error
-- Verify your internet connection
-- Check if TechemAdmin website is accessible
-- Ensure your credentials are correct
+### Asked to Sign In Again
+Techem ended the session. Enter your password to continue. Turn on **Remember password** to let Home Assistant sign in by itself next time.
 
 ### Enable Debug Logging
 
@@ -158,6 +151,15 @@ logger:
 ```
 
 Then restart Home Assistant and check the logs.
+
+## Development
+
+Run the tests with:
+
+```sh
+pip install -r requirements_test.txt
+pytest
+```
 
 ## Credits
 
