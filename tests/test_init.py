@@ -103,6 +103,7 @@ async def test_setup_creates_sensors_and_persists_the_rotated_token(hass, techem
     assert float(meter.state) == 6.0
     assert meter.attributes["unit_of_measurement"] == "enh"
     assert meter.attributes["room"] == "Bath"
+    assert meter.name == "Techem Heat Bath meter M11 last 30 days"
     assert state(hass, "techem_1_indoor-temperature_week_total") is None
 
 

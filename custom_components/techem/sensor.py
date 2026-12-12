@@ -156,7 +156,7 @@ def _room_sensor(room: str) -> TechemSensorDescription:
 def _meter_sensor(meter: Meter) -> TechemSensorDescription:
     return _total(
         f"meter_{meter.number}",
-        f"meter {meter.room or meter.number} last 30 days",
+        f"{meter.room} meter {meter.number} last 30 days" if meter.room else f"meter {meter.number} last 30 days",
         lambda d: d.month_by_meter and d.month_by_meter.meters.get(meter.id),
         icon="mdi:gauge",
         attributes={"meter_number": meter.number, "room": meter.room},

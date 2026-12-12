@@ -33,7 +33,7 @@ For each consumption type your home has (shown here for heat cost allocators, na
 
 ### Rooms and Meters
 - **Heat _room_ last 30 days**: One sensor per room
-- **Heat meter _room_ last 30 days**: One sensor per meter, with the meter number as an attribute
+- **Heat _room_ meter _number_ last 30 days**: One sensor per meter
 
 Values use the unit Techem reports. Heat cost allocators report units (`enh`), not kWh. Comparisons show `unknown` when Techem has no data for the comparison period.
 
