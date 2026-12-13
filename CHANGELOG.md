@@ -1,3 +1,12 @@
+# [2.1.0](https://github.com/aleksanderbl29/ha-techem/compare/v2.0.0...v2.1.0) (2026-12-13)
+
+
+### Features
+
+* **devices:** add new rooms automatically and remove stale devices ([#6](https://github.com/aleksanderbl29/ha-techem/issues/6)) ([02d4f95](https://github.com/aleksanderbl29/ha-techem/commit/02d4f95eb446382c2ecf97377ffbe2ec101d7236))
+* **sensor:** give each room its own device ([#2](https://github.com/aleksanderbl29/ha-techem/issues/2)) ([08aa05b](https://github.com/aleksanderbl29/ha-techem/commit/08aa05b3752eef7bd3986e37d97a828a14bf6993)), closes [#4](https://github.com/aleksanderbl29/ha-techem/issues/4) [#5](https://github.com/aleksanderbl29/ha-techem/issues/5) [#6](https://github.com/aleksanderbl29/ha-techem/issues/6) [#7](https://github.com/aleksanderbl29/ha-techem/issues/7) [#8](https://github.com/aleksanderbl29/ha-techem/issues/8) [#1](https://github.com/aleksanderbl29/ha-techem/issues/1)
+* **statistics:** track daily heat cost allocator readings ([#7](https://github.com/aleksanderbl29/ha-techem/issues/7)) ([b57a683](https://github.com/aleksanderbl29/ha-techem/commit/b57a6833f3892e08a2a0b3ccc31466e21bea0f23))
+
 # [2.0.0](https://github.com/aleksanderbl29/ha-techem/compare/v1.0.0...v2.0.0) (2026-12-12)
 
 
