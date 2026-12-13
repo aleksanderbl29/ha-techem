@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Radiator with a heat cost allocator</title>
+  <g id="radiator" fill="#d83613">
+    <rect x="10" y="29" width="110" height="8" rx="4"/>
+    <rect x="10" y="87" width="110" height="8" rx="4"/>
+    <rect x="23" y="13" width="25" height="95" rx="12"/>
+    <rect x="52" y="13" width="25" height="95" rx="12"/>
+    <rect x="81" y="13" width="25" height="95" rx="12"/>
+    <path d="M29 103h12v10h3v5H26v-5h3zm58 0h12v10h3v5H84v-5h3z"/>
+    <path fill-rule="evenodd" d="M9 24h7q4 0 4 4v9q0 4-4 4H9q-4 0-4-4v-9q0-4 4-4zm0 4v9h2v-9zm5 0v9h2v-9z"/>
+  </g>
+  <g id="allocator">
+    <rect x="47" y="57" width="35" height="9" rx="3" fill="#034451"/>
+    <rect x="53" y="41" width="23" height="38" rx="6" fill="#034451"/>
+    <rect x="56" y="48" width="17" height="11" rx="2" fill="#c6eadc"/>
+    <rect x="60" y="52" width="9" height="2.5" rx="1.25" fill="#034451"/>
+  </g>
+</svg>

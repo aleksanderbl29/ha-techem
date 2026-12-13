@@ -184,6 +184,13 @@ uv venv && uv pip install -r requirements_test.txt
 uv run pytest
 ```
 
+Regenerate the Home Assistant brand icons from the editable SVG with:
+
+```sh
+nix develop -c rsvg-convert -w 256 -o custom_components/techem/brand/icon.png techem-logo.svg
+nix develop -c rsvg-convert -w 512 -o custom_components/techem/brand/icon@2x.png techem-logo.svg
+```
+
 ## Credits
 
 Original Python script by [@andreas-bertelsen](https://github.com/andreas-bertelsen/ha-techem)

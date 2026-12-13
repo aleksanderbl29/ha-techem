@@ -11,6 +11,7 @@
                                 default = pkgs.mkShellNoCC {
                                         packages = [
                                                 pkgs.python314
+                                                pkgs.librsvg
                                                 pkgs.uv
                                         ];
                                 };
