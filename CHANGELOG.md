@@ -1,3 +1,10 @@
+## [2.1.1](https://github.com/aleksanderbl29/ha-techem/compare/v2.1.0...v2.1.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **branding:** add radiator icon for Techem ([10b459f](https://github.com/aleksanderbl29/ha-techem/commit/10b459f1e94ee321ac944b143dba0be03a0be1e1))
+
 # [2.1.0](https://github.com/aleksanderbl29/ha-techem/compare/v2.0.0...v2.1.0) (2026-12-13)
 
 
